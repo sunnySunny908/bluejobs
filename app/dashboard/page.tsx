@@ -2352,7 +2352,7 @@ onMouseLeave={(e) => { e.currentTarget.style.background = "#F8FAFC"; }}
 </div>                              </div>
 
                               {/* Bottom Action Bar */}
-                              <div style={{ borderTop: "1px solid #F1F5F9", background: "#FFFFFF", padding: "12px 20px 16px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                              <div style={{ borderTop: "1px solid #F1F5F9", background: "#FFFFFF", padding: "12px 16px 16px", display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
                                 <button onClick={() => setCurrentIndex(prev => prev + 1)} style={{ background: "transparent", border: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, cursor: "pointer" }} aria-label="Pass">
                                   <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#FEF2F2", display: "flex", alignItems: "center", justifyContent: "center" }}>
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -2383,7 +2383,7 @@ onMouseLeave={(e) => { e.currentTarget.style.background = "#F8FAFC"; }}
                                   <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#F5F3FF", display: "flex", alignItems: "center", justifyContent: "center" }}>
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
                                   </div>
-                                  <span style={{ color: "#8B5CF6", fontSize: 10, fontWeight: 800 }}>99% ATS</span>
+                                  <span style={{ color: "#8B5CF6", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" }}>99% ATS</span>
                                 </button>
 
                                 <button onClick={() => handleApply(currentJob)} style={{ background: "transparent", border: "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, cursor: "pointer" }} aria-label="Interested">
