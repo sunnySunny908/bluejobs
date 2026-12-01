@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
 
 export async function GET(req: NextRequest) {
   try {
@@ -17,6 +19,7 @@ export async function GET(req: NextRequest) {
     if (!session) {
       return NextResponse.json({ isPremium: false }, { status: 200 });
     }
+    
     const now = new Date();
     const isPremium = session.tier !== 'free' && session.tier_expires && new Date(session.tier_expires) > now;
 
@@ -28,6 +31,6 @@ export async function GET(req: NextRequest) {
 
   } catch (error) {
     console.error('Check Premium Error:', error);
-    return NextResponse.json({ isPremium: false }, { status: 500 });
+    return NextResponse.json({ isPremium: false }, { status: 200 });
   }
 }

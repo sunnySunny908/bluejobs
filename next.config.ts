@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // ✅ Allows your phone (172.20.10.4) to access the dev server without CORS blocking
+  allowedDevOrigins: ['172.20.10.4'],
 };
 
 export default nextConfig;

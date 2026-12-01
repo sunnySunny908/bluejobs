@@ -1,65 +1,46 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import Razorpay from 'razorpay';
+
+const razorpay = new Razorpay({
+  key_id: process.env.RAZORPAY_KEY_ID!,
+  key_secret: process.env.RAZORPAY_KEY_SECRET!,
+});
 
 export async function POST(req: NextRequest) {
   try {
-    const { sessionId, plan, amount, email, name } = await req.json();
+    // 🔥 DEBUG: Ye check karo terminal mein
+    console.log("🔑 KEY ID:", process.env.RAZORPAY_KEY_ID);
+    console.log("🔑 SECRET LOADED:", !!process.env.RAZORPAY_KEY_SECRET);
 
-    // 1. Database me pending payment record banayein
-    await prisma.payment.create({
-      data: {
-        session_id: sessionId,
-        plan,
-        amount,
-        status: 'pending',
-      },
-    });
+    const { amount, plan, sessionId } = await req.json();
 
-    // 2. Instamojo API Call
-    const INSTAMOJO_API_KEY = process.env.INSTAMOJO_API_KEY;
-    const INSTAMOJO_AUTH_TOKEN = process.env.INSTAMOJO_AUTH_TOKEN;
-    const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
-
-            // ✅ Instamojo Live URL use karein (Test accounts bhi ab ispar kaam karte hain)
-    const INSTAMOJO_BASE_URL = 'https://www.instamojo.com/api/1.1';
-
-    const response = await fetch(`${INSTAMOJO_BASE_URL}/payment-requests/`, {
-      method: 'POST',
-      headers: {
-        'X-Api-Key': INSTAMOJO_API_KEY!,
-        'X-Auth-Token': INSTAMOJO_AUTH_TOKEN!,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        purpose: `JobSwitchers ${plan.toUpperCase()} Plan`,
-        amount: amount.toString(),
-        buyer_name: name || 'User',
-        email: email || 'user@example.com',
-        redirect_url: `${BASE_URL}/dashboard?payment=success`,
-        webhook: `${BASE_URL}/api/payment/webhook`,
-        allow_repeated_payments: false,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      throw new Error(data.message || 'Instamojo API Error');
+    if (!amount || amount < 1) {
+      return NextResponse.json({ success: false, error: 'Invalid amount' }, { status: 400 });
     }
 
-    // 3. Payment Request ID database me update karein
-    await prisma.payment.updateMany({
-      where: { session_id: sessionId, status: 'pending' },
-      data: { instamojo_payment_request_id: data.payment_request.id },
-    });
+    const options = {
+      amount: Math.round(amount * 100), // Razorpay paise mein leta hai
+      currency: 'INR',
+      receipt: `receipt_${sessionId || 'guest'}_${Date.now()}`,
+      notes: {
+        plan: plan || 'pro',
+        sessionId: sessionId || '',
+      },
+    };
 
-    return NextResponse.json({ 
-      success: true, 
-      paymentUrl: data.payment_request.longurl 
-    });
+    const order = await razorpay.orders.create(options);
 
+    return NextResponse.json({
+      success: true,
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+    });
   } catch (error: any) {
-    console.error('Payment Order Error:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    console.error('Razorpay Order Error:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to create order' },
+      { status: 500 }
+    );
   }
 }

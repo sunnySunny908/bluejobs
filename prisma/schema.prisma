@@ -3,26 +3,29 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider     = "postgresql"
+  url          = env("DATABASE_URL")
+  relationMode = "prisma"
 }
 
 // ✅ 1. AppSession
 model AppSession {
-  session_id    String      @id @db.VarChar(255)
-  tier          String      @default("free") @db.VarChar(50)
-  tier_expires  DateTime?   @db.Timestamptz
-  ai_calls_used Int         @default(0)
-  created_at    DateTime    @default(now()) @db.Timestamptz
-  updated_at    DateTime    @updatedAt @db.Timestamptz
+  session_id         String      @id @db.VarChar(255)
+  tier               String      @default("free") @db.VarChar(50)
+  tier_expires       DateTime?   @db.Timestamptz
+  ai_calls_used      Int         @default(0)
+  last_working_day   DateTime?   @db.Timestamptz // ✅ Feature: Free Agent Countdown
+  auction_expires_at DateTime?   @db.Timestamptz // ✅ Replaces boolean for Cron-free expiry
+  created_at         DateTime    @default(now()) @db.Timestamptz
+  updated_at         DateTime    @updatedAt @db.Timestamptz
 
-  resumes       Resume[]
-  payments      Payment[]
+  resumes            Resume[]
+  payments           Payment[]
 
   @@map("sessions")
 }
 
-// ✅ 2. Resume (FIXED: Added @db.Uuid to id)
+// ✅ 2. Resume
 model Resume {
   id         String     @id @default(uuid()) @db.Uuid
   session_id String     @db.VarChar(255)
@@ -42,7 +45,7 @@ model Resume {
   @@index([text_hash])
 }
 
-// ✅ 3. ResumeSkill (FIXED: Added @db.Uuid to id)
+// ✅ 3. ResumeSkill
 model ResumeSkill {
   id         String  @id @default(uuid()) @db.Uuid
   resume_id  String  @db.Uuid
@@ -54,7 +57,7 @@ model ResumeSkill {
   @@index([resume_id])
 }
 
-// ✅ 4. AtsScore (FIXED: Added @db.Uuid to id)
+// ✅ 4. AtsScore
 model AtsScore {
   id                   String    @id @default(uuid()) @db.Uuid
   resume_id            String    @db.Uuid @unique
@@ -72,7 +75,7 @@ model AtsScore {
   @@index([resume_id])
 }
 
-// ✅ 5. SalaryEstimate (FIXED: Added @db.Uuid to id)
+// ✅ 5. SalaryEstimate
 model SalaryEstimate {
   id           String    @id @default(uuid()) @db.Uuid
   resume_id    String    @db.Uuid @unique
@@ -88,15 +91,15 @@ model SalaryEstimate {
   @@index([resume_id])
 }
 
-// ✅ 6. Payment (Updated for Instamojo)
+// ✅ 6. Payment
 model Payment {
   id                     String   @id @default(uuid()) @db.Uuid
   session_id             String   @db.VarChar(255)
   instamojo_payment_id   String?  @db.VarChar(100)
   instamojo_payment_request_id String? @db.VarChar(100)
-  plan                   String   @db.VarChar(50) // 'pro' or 'bundle'
+  plan                   String   @db.VarChar(50)
   amount                 Int
-  status                 String   @default("pending") @db.VarChar(50) // 'pending', 'success', 'failed'
+  status                 String   @default("pending") @db.VarChar(50)
   created_at             DateTime @default(now()) @db.Timestamptz
 
   session                AppSession @relation(fields: [session_id], references: [session_id], onDelete: Cascade)
@@ -106,7 +109,7 @@ model Payment {
   @@index([status])
 }
 
-// ✅ 7. AI Result (FIXED: Added @db.Uuid to id)
+// ✅ 7. AI Result
 model AiResult {
   id           String   @id @default(uuid()) @db.Uuid
   text_hash    String   @db.VarChar(64)
