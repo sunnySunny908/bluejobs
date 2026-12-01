@@ -990,8 +990,8 @@ function DashboardContent() {
   const [salaryData, setSalaryData] = useState<SalaryEstimate | null>(null);
 const [negotiationTip, setNegotiationTip] = useState("");
   const [rateLimitMessage, setRateLimitMessage] = useState("");
-  // ✅ Instantly unlocks all premium features on localhost for testing
-  const [isPremium, setIsPremium] = useState(process.env.NODE_ENV === "development");
+// ✅ Paywall disabled — all features unlocked for free for now
+  const [isPremium, setIsPremium] = useState(true);
   const [isGeneratingFeature, setIsGeneratingFeature] = useState(false);
 
   const [showFastTrackModal, setShowFastTrackModal] = useState(false);
