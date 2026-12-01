@@ -248,10 +248,10 @@ const getStyles = (): Record<string, React.CSSProperties> => ({
   floatingLogos: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   floatingLogo: { position: "absolute", animation: "float 20s linear infinite" },
   floatingLogoImg: { width: 60, height: 60, objectFit: "contain" },
-    mainLayout: { position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: "20px 20px 40px" },
-  contentArea: { width: "100%", maxWidth: 600, display: "flex", flexDirection: "column", gap: 24 },
-  heroSection: { background: "#FFFFFF", borderRadius: 32, padding: "40px 24px", boxShadow: "0 10px 40px rgba(0,0,0,0.05)", border: "1px solid rgba(0,0,0,0.03)", width: "100%" },
-  heroContent: { display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", width: "100%" },
+  mainLayout: { position: "relative", zIndex: 1, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: "clamp(8px, 2.5vw, 20px) clamp(8px, 3vw, 20px) 96px", width: "100%", boxSizing: "border-box" },
+  contentArea: { width: "100%", maxWidth: 540, display: "flex", flexDirection: "column", gap: 20, boxSizing: "border-box" },
+  heroSection: { background: "#FFFFFF", borderRadius: "clamp(20px, 5vw, 32px)", padding: "clamp(12px, 3vw, 28px) clamp(14px, 4vw, 24px) clamp(20px, 5vw, 36px)", boxShadow: "0 10px 40px rgba(0,0,0,0.05)", border: "1px solid rgba(0,0,0,0.03)", width: "100%", boxSizing: "border-box" },
+  heroContent: { display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", width: "100%", boxSizing: "border-box" },
   storiesWrap: { width: "100%", overflow: "hidden", marginBottom: 32, maskImage: "linear-gradient(to right, transparent, black 10%, black 90%, transparent)", WebkitMaskImage: "linear-gradient(to right, transparent, black 10%, black 90%, transparent)" },
   storiesTrack: { display: "flex", gap: 16, width: "max-content", animation: "scrollStories 40s linear infinite" },
   storyItem: { display: "flex", flexDirection: "column", alignItems: "center", gap: 8 },
@@ -607,9 +607,9 @@ function LiveJobMeter() {
       fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
       fontVariantNumeric: "tabular-nums",
       fontWeight: 900,
-      fontSize: 42,
+      fontSize: "clamp(28px, 8.5vw, 42px)",
       lineHeight: 1,
-      letterSpacing: "-1.5px",
+      letterSpacing: "-1.2px",
       display: "inline-flex",
       alignItems: "baseline",
     }}>
@@ -647,12 +647,14 @@ function MobileTopBar({
     <>
       {/* ===== Precise In-Card Top Bar ===== */}
       <div style={{
+        width: '100%',
+        boxSizing: 'border-box',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '14px 18px',
-        borderBottom: '1px solid rgba(0,0,0,0.04)',
-        marginBottom: 12,
+        padding: '8px 4px 12px',
+        borderBottom: '1px solid rgba(0,0,0,0.05)',
+        marginBottom: 16,
       }}>
         {/* Home Icon Button */}
         <button
@@ -791,11 +793,11 @@ function FastTrackModal({ isOpen, onClose, userName }: { isOpen: boolean; onClos
 
 function PricingCard({ onSelectPlan }: { onSelectPlan: (plan: "pro" | "bundle") => void }) {
   return (
-    <div style={{ background: "#FFFFFF", borderRadius: 24, padding: "32px 24px", maxWidth: 600, width: "100%", boxShadow: "0 25px 50px rgba(0, 0, 0, 0.15)" }}>
-      <h2 style={{ color: "#1A1A1A", fontSize: 24, fontWeight: 800, marginBottom: 8, textAlign: "center" }}>Choose Your Plan</h2>
-      <p style={{ color: "rgba(26,26,26,0.6)", fontSize: 14, marginBottom: 32, textAlign: "center" }}>Unlock your full potential with our premium features</p>
+    <div style={{ background: "#FFFFFF", borderRadius: 24, padding: "clamp(20px, 5vw, 32px) clamp(16px, 4vw, 24px)", maxWidth: 640, width: "100%", maxHeight: "85vh", overflowY: "auto", boxSizing: "border-box", boxShadow: "0 25px 50px rgba(0, 0, 0, 0.15)" }}>
+      <h2 style={{ color: "#1A1A1A", fontSize: "clamp(20px, 5vw, 24px)", fontWeight: 800, marginBottom: 8, textAlign: "center" }}>Choose Your Plan</h2>
+      <p style={{ color: "rgba(26,26,26,0.6)", fontSize: 14, marginBottom: 24, textAlign: "center" }}>Unlock your full potential with our premium features</p>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
         <div style={{ background: "linear-gradient(135deg, rgba(0,102,204,0.05) 0%, rgba(0,102,204,0.02) 100%)", borderRadius: 12, padding: "16px 12px", border: "2px solid #0066CC", display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
             <div><h3 style={{ color: "#0066CC", fontSize: 18, fontWeight: 700, margin: 0 }}>Free</h3><p style={{ color: "rgba(26,26,26,0.5)", fontSize: 13, margin: "4px 0 0" }}>Basic Access</p></div>
@@ -1666,23 +1668,23 @@ const mobileMenuItems: MobileMenuItem[] = [
               />
 
 
-              {/* ✅ Psychological Typography (Tinder/Bumble Vibe) */}
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", margin: "0 0 36px", width: "100%", maxWidth: 460 }}>
+             {/* ✅ Psychological Typography (Responsive for all mobile widths) */}
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", margin: "0 0 20px", width: "100%", maxWidth: 460 }}>
                 
-                <h1 style={{ fontSize: 40, fontWeight: 900, color: "#0F172A", lineHeight: 1.1, letterSpacing: "-1.5px", margin: "0 0 12px 0" }}>
+                <h1 style={{ fontSize: "clamp(26px, 7.5vw, 40px)", fontWeight: 900, color: "#0F172A", lineHeight: 1.12, letterSpacing: "-1px", margin: "0 0 10px 0" }}>
                   Stop applying to <span style={{ color: "#94A3B8", textDecoration: "line-through" }}>black holes</span>.
                 </h1>
                 
-                <p style={{ fontSize: 17, fontWeight: 600, color: "#475569", margin: "0 0 12px 0", lineHeight: 1.5 }}>
+                <p style={{ fontSize: "clamp(14px, 3.8vw, 17px)", fontWeight: 600, color: "#475569", margin: "0 0 8px 0", lineHeight: 1.45 }}>
                   <strong style={{ color: "#0066CC", fontWeight: 900 }}>JobSwitchers</strong> continuously analyzes
                 </p>
 
-                <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap", margin: "0 0 12px 0" }}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap", margin: "0 0 8px 0" }}>
                   <LiveJobMeter />
-                  <span style={{ fontSize: 20, fontWeight: 900, color: "#0F172A", letterSpacing: "-0.5px" }}>active roles</span>
+                  <span style={{ fontSize: "clamp(16px, 4.5vw, 20px)", fontWeight: 900, color: "#0F172A", letterSpacing: "-0.4px" }}>active roles</span>
                 </div>
 
-                <p style={{ fontSize: 17, fontWeight: 600, color: "#475569", margin: 0, lineHeight: 1.5 }}>
+                <p style={{ fontSize: "clamp(14px, 3.8vw, 17px)", fontWeight: 600, color: "#475569", margin: 0, lineHeight: 1.45 }}>
                   to instantly match you with companies where your CV <strong style={{ color: "#10B981" }}>actually beats the ATS.</strong>
                 </p>
 
@@ -1717,15 +1719,15 @@ const mobileMenuItems: MobileMenuItem[] = [
                 </div>
               )}
 
-              <div className="flip-container" style={{ position: "relative", minHeight: 500 }}>
+              <div className="flip-container" style={{ position: "relative", width: "100%", minHeight: "auto" }}>
                 {/* =================================================================
                     CARD STEP 1: UPLOAD (PREMIUM MARKETING UI)
                     ================================================================= */}
                 {showUploadCard && (
                   <div style={styles.cardStack}>
-                    <div style={{ ...styles.tinderCard, minHeight: 380, width: "100%", maxWidth: 420, background: "#FFFFFF", boxShadow: "0 20px 40px -10px rgba(15,23,42,0.1), 0 0 0 1px rgba(15,23,42,0.05)", padding: 32, textAlign: "left", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                    <div style={{ ...styles.tinderCard, width: "100%", maxWidth: 420, background: "#FFFFFF", boxShadow: "0 20px 40px -10px rgba(15,23,42,0.1), 0 0 0 1px rgba(15,23,42,0.05)", padding: "clamp(14px, 4vw, 28px)", boxSizing: "border-box", textAlign: "left", display: "flex", flexDirection: "column", justifyContent: "center" }}>
 
-                      <div style={{ padding: "48px 24px", background: "#FFFFFF", border: "2px dashed #CBD5E1", borderRadius: 24, textAlign: "center", transition: "all 0.2s", ...(isDragging ? { borderColor: "#0F172A", background: "#F8FAFC" } : {}) }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+                      <div style={{ padding: "clamp(24px, 6vw, 40px) clamp(14px, 4vw, 24px)", background: "#FFFFFF", border: "2px dashed #CBD5E1", borderRadius: 20, textAlign: "center", transition: "all 0.2s", ...(isDragging ? { borderColor: "#0F172A", background: "#F8FAFC" } : {}) }} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
                         <div style={{ color: "#0F172A", marginBottom: 16, display: "flex", justifyContent: "center" }}>
                           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                         </div>
