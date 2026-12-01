@@ -1457,16 +1457,6 @@ const mobileMenuItems: MobileMenuItem[] = [
       {/* Background */}
       <div style={styles.bgContainer}>
         <div style={styles.bgGradient} />
-        <div style={styles.floatingLogos}>
-          {trustedCompanies.slice(0, 30).map((company, idx) => {
-            const seed = idx * 7;
-            return (
-              <div key={idx} style={{ ...styles.floatingLogo, animationDelay: `${seed % 10}s`, left: `${((seed * 13) % 90) + 5}%`, top: `${((seed * 17) % 90) + 5}%`, transform: `scale(${0.4 + ((seed % 6) / 10)})`, opacity: 0.1 }}>
-                <img src={getLogoUrl(company.domain)} alt={company.name} style={styles.floatingLogoImg} onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-              </div>
-            );
-          })}
-        </div>
       </div>
 
 <FastTrackModal isOpen={showFastTrackModal} onClose={() => setShowFastTrackModal(false)} userName={userName} />
@@ -1666,10 +1656,12 @@ const mobileMenuItems: MobileMenuItem[] = [
                 onHome={() => router.push('/')}
                 menuItems={mobileMenuItems}
               />
+             
 
-
-             {/* ✅ Psychological Typography (Responsive for all mobile widths) */}
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", margin: "0 0 20px", width: "100%", maxWidth: 460 }}>
+             {showUploadCard && (
+                <>
+                  {/* ✅ Psychological Typography (Responsive for all mobile widths) */}
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", margin: "0 0 20px", width: "100%", maxWidth: 460 }}>
                 
                 <h1 style={{ fontSize: "clamp(26px, 7.5vw, 40px)", fontWeight: 900, color: "#0F172A", lineHeight: 1.12, letterSpacing: "-1px", margin: "0 0 10px 0" }}>
                   Stop applying to <span style={{ color: "#94A3B8", textDecoration: "line-through" }}>black holes</span>.
@@ -1718,6 +1710,8 @@ const mobileMenuItems: MobileMenuItem[] = [
                   Default: India (Enable location for 70km radius)
                 </div>
               )}
+                </>
+              )}
 
               <div className="flip-container" style={{ position: "relative", width: "100%", minHeight: "auto" }}>
                 {/* =================================================================
@@ -1755,7 +1749,7 @@ const mobileMenuItems: MobileMenuItem[] = [
                     ================================================================= */}
                 {showSalaryCardStep && salaryData && (
                   <div style={styles.cardStack}>
-                    <div style={{ ...styles.tinderCard, position: "relative", minHeight: 460, width: "100%", maxWidth: 400, background: "#FFFFFF", boxShadow: "0 30px 60px -15px rgba(15,23,42,0.15), 0 0 0 1px rgba(15,23,42,0.05)", overflow: "hidden", padding: 32, textAlign: "left", display: "flex", flexDirection: "column" }}>
+                    <div style={{ ...styles.tinderCard, position: "relative", width: "100%", maxWidth: 420, boxSizing: "border-box", background: "#FFFFFF", boxShadow: "0 16px 36px -12px rgba(15,23,42,0.12), 0 0 0 1px rgba(15,23,42,0.06)", overflow: "hidden", padding: "clamp(18px, 5vw, 28px)", textAlign: "left", display: "flex", flexDirection: "column" }}>
                     
                     <button onClick={() => setCardStep("upload")} style={{ position: "absolute", top: 24, right: 24, background: "rgba(15,23,42,0.05)", border: "none", width: 40, height: 40, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 20, color: "#64748B", transition: "background 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "rgba(15,23,42,0.1)"} onMouseLeave={(e) => e.currentTarget.style.background = "rgba(15,23,42,0.05)"} aria-label="Go back">
                       ↩
@@ -1876,7 +1870,7 @@ const mobileMenuItems: MobileMenuItem[] = [
                     ================================================================= */}
                 {showFilterCardStep && (
                   <div style={styles.cardStack}>
-                    <div style={{ ...styles.tinderCard, position: "relative", minHeight: 460, width: "100%", maxWidth: 400, background: "#FFFFFF", boxShadow: "0 30px 60px -15px rgba(15,23,42,0.15), 0 0 0 1px rgba(15,23,42,0.05)", overflow: "hidden", padding: 32, display: "flex", flexDirection: "column", textAlign: "left" }}>
+                    <div style={{ ...styles.tinderCard, position: "relative", width: "100%", maxWidth: 420, boxSizing: "border-box", background: "#FFFFFF", boxShadow: "0 16px 36px -12px rgba(15,23,42,0.12), 0 0 0 1px rgba(15,23,42,0.06)", overflow: "hidden", padding: "clamp(18px, 5vw, 28px)", display: "flex", flexDirection: "column", textAlign: "left" }}>
                       
                       {/* ✅ FIX: Back Button Top Right */}
                       <button onClick={() => setCardStep("salary")} style={{ position: "absolute", top: 24, right: 24, background: "rgba(15,23,42,0.05)", border: "none", width: 40, height: 40, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 20, color: "#64748B", transition: "background 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "rgba(15,23,42,0.1)"} onMouseLeave={(e) => e.currentTarget.style.background = "rgba(15,23,42,0.05)"} aria-label="Go back">
