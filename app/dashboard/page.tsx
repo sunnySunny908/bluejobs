@@ -243,7 +243,7 @@ const getStyles = (): Record<string, React.CSSProperties> => ({
   container: { minHeight: "100vh", background: "#F8FAFC", display: "flex", flexDirection: "column", position: "relative", overflowX: "hidden" },
   loadingContainer: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "100vh" },
   spinner: { width: 40, height: 40, border: "4px solid #E2E8F0", borderTopColor: "#0066CC", borderRadius: "50%", animation: "spin 1s linear infinite", marginBottom: 16 },
-  bgContainer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden", zIndex: 0 },
+  bgContainer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden", zIndex: 0, pointerEvents: "none" },
   bgGradient: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, background: "radial-gradient(circle at 50% 0%, rgba(0,102,204,0.05) 0%, rgba(248,250,252,1) 70%)" },
   floatingLogos: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   floatingLogo: { position: "absolute", animation: "float 20s linear infinite" },
@@ -284,7 +284,7 @@ const getStyles = (): Record<string, React.CSSProperties> => ({
   featureItem: { fontSize: 12, fontWeight: 700, color: "rgba(26,26,26,0.5)" },
   featureDivider: { width: 1, height: 12, background: "#CBD5E1" },
   messageToast: { borderRadius: 10, fontSize: 13, fontWeight: 600, width: "100%", maxWidth: 400, boxShadow: "0 4px 12px rgba(0,0,0,0.05)" },
-  cardStack: { position: "relative", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: "100%", perspective: 1000 },
+  cardStack: { position: "relative", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: "100%" },
   tinderCard: { borderRadius: 24, overflow: "hidden" },
   backIconBtn: { position: "absolute", top: 20, left: 20, width: 40, height: 40, borderRadius: "50%", background: "rgba(255,255,255,0.2)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", border: "1px solid rgba(255,255,255,0.4)", color: "#FFFFFF", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", zIndex: 10, transition: "all 0.2s" },
   tabContainer: { display: "flex", background: "rgba(0,0,0,0.05)", padding: 4, borderRadius: 12, marginBottom: 20, width: "100%" },
@@ -2415,8 +2415,8 @@ onMouseLeave={(e) => { e.currentTarget.style.background = "#F8FAFC"; }}
       </div>
 
       {/* ✅ Feature: Highly Visible God-Mode Floating Menu */}
-      <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 12 }}>
-        <div style={{ background: "#FFFFFF", borderRadius: 16, boxShadow: "0 10px 40px rgba(0,0,0,0.15)", padding: 8, display: "flex", flexDirection: "column", gap: 6, minWidth: 220, opacity: toolsMenuOpen ? 1 : 0, visibility: toolsMenuOpen ? "visible" : "hidden", transform: toolsMenuOpen ? "translateY(0) scale(1)" : "translateY(10px) scale(0.95)", transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)", transformOrigin: "bottom right", border: "1px solid #E2E8F0" }}>
+      <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 12, pointerEvents: "none" }}>
+        <div style={{ background: "#FFFFFF", borderRadius: 16, boxShadow: "0 10px 40px rgba(0,0,0,0.15)", padding: 8, display: "flex", flexDirection: "column", gap: 6, minWidth: 220, opacity: toolsMenuOpen ? 1 : 0, visibility: toolsMenuOpen ? "visible" : "hidden", pointerEvents: toolsMenuOpen ? "auto" : "none", transform: toolsMenuOpen ? "translateY(0) scale(1)" : "translateY(10px) scale(0.95)", transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)", transformOrigin: "bottom right", border: "1px solid #E2E8F0" }}>
           
           <button onClick={() => { setToolsMenuOpen(false); setShowFreeAgentModal(true); }} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 10, border: "none", background: "#FEF2F2", cursor: "pointer", color: "#EF4444", fontWeight: 800, fontSize: 13 }}>
             <span style={{ fontSize: 18 }}>🔥</span> Free Agent Badge
@@ -2435,7 +2435,7 @@ onMouseLeave={(e) => { e.currentTarget.style.background = "#F8FAFC"; }}
           </a>
         </div>
         
-        <button onClick={() => setToolsMenuOpen(!toolsMenuOpen)} style={{ width: 60, height: 60, borderRadius: "50%", background: "linear-gradient(135deg, #0F172A 0%, #1E293B 100%)", color: "white", border: "none", boxShadow: "0 8px 24px rgba(15,23,42,0.4)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", transition: "transform 0.2s ease", transform: toolsMenuOpen ? "rotate(45deg)" : "rotate(0deg)" }}>
+        <button onClick={() => setToolsMenuOpen(!toolsMenuOpen)} style={{ width: 60, height: 60, borderRadius: "50%", background: "linear-gradient(135deg, #0F172A 0%, #1E293B 100%)", color: "white", border: "none", boxShadow: "0 8px 24px rgba(15,23,42,0.4)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", transition: "transform 0.2s ease", transform: toolsMenuOpen ? "rotate(45deg)" : "rotate(0deg)", pointerEvents: "auto" }}>
           <span style={{ fontSize: 24 }}>{toolsMenuOpen ? "✕" : "⚡"}</span>
         </button>
       </div>
