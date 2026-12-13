@@ -400,14 +400,21 @@ function safeOpenUrl(url?: string): boolean {
   }
 }
 
+function isRemoteJob(j: Job): boolean {
+  const loc = (j.location || "").toLowerCase();
+  const title = (j.title || "").toLowerCase();
+  const mode = (j.work_mode || "").toLowerCase();
+  return mode === "remote" || loc.includes("remote") || title.includes("remote");
+}
+
 function isIndiaJob(j: Job): boolean {
+  if (isRemoteJob(j)) return false; // Remote jobs appear ONLY in e-jobs
   const loc = (j.location || "").toLowerCase();
   return !["warsaw", "dublin", "mexico", "usa", "uk"].some((m) => loc.includes(m));
 }
 
 function isGlobalJob(j: Job): boolean {
-  const loc = (j.location || "").toLowerCase();
-  return ["remote", "warsaw", "dublin", "mexico", "usa", "uk", "europe"].some((m) => loc.includes(m));
+  return isRemoteJob(j);
 }
 
 // ✅ Client-Side Haversine Formula (Saves Neon Database from Geospatial Load)
@@ -625,7 +632,7 @@ function LiveJobMeter() {
    ============================================================================ */
 
 interface MobileMenuItem {
-  icon: string;
+  icon: React.ReactNode;
   label: string;
   onClick: () => void;
 }
@@ -645,77 +652,88 @@ function MobileTopBar({
 }) {
   return (
     <>
-      {/* ===== Precise In-Card Top Bar ===== */}
+      {/* ===== Modern Glass-Gradient Pill Top Bar ===== */}
       <div style={{
         width: '100%',
         boxSizing: 'border-box',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        padding: '8px 4px 12px',
-        borderBottom: '1px solid rgba(0,0,0,0.05)',
-        marginBottom: 16,
+        padding: '6px 8px',
+        borderRadius: 999,
+        background: 'linear-gradient(110deg, #0B1F4B 0%, #1D4ED8 44%, #EA580C 84%, #FF6B35 100%)',
+        boxShadow: '0 10px 26px -6px rgba(29,78,216,0.35), 0 4px 12px -4px rgba(234,88,12,0.25), inset 0 1px 0 rgba(255,255,255,0.22)',
+        marginBottom: 22,
       }}>
-        {/* Home Icon Button */}
+        {/* Frosted Home Button */}
         <button
           onClick={onHome}
           aria-label="Home"
           style={{
-            width: 38,
-            height: 38,
-            borderRadius: 10,
-            border: 'none',
-            background: 'transparent',
-            color: '#0066CC',
+            width: 36,
+            height: 36,
+            borderRadius: '50%',
+            border: '1px solid rgba(255,255,255,0.24)',
+            background: 'rgba(255,255,255,0.14)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            color: '#FFFFFF',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            transition: 'all 0.2s',
+            transition: 'all 0.2s ease',
+            flexShrink: 0,
           }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(0,102,204,0.08)'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.24)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(255,255,255,0.14)'; }}
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
             <polyline points="9 22 9 12 15 12 15 22" />
           </svg>
         </button>
 
-        {/* Brand — perfectly centered */}
+        {/* Crisp Modern Brand Wordmark */}
         <span style={{
-          fontSize: 17,
-          fontWeight: 900,
-          color: '#1A1A1A',
-          letterSpacing: '-0.3px',
-          display: 'flex',
+          fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+          fontSize: 18,
+          letterSpacing: '-0.6px',
+          lineHeight: 1,
+          display: 'inline-flex',
           alignItems: 'center',
-          gap: 0,
+          userSelect: 'none',
+          textShadow: '0 1px 8px rgba(0,0,0,0.15)',
         }}>
-          Job<span style={{ color: '#FF6B35' }}>Switchers</span>
+          <span style={{ fontWeight: 500, color: 'rgba(255,255,255,0.9)' }}>Job</span>
+          <span style={{ fontWeight: 800, color: '#FFFFFF' }}>Switchers</span>
         </span>
 
-        {/* Hamburger Icon Button */}
+        {/* Frosted Menu Button */}
         <button
           onClick={onToggleMenu}
           aria-label="Open menu"
           aria-expanded={menuOpen}
           style={{
-            width: 38,
-            height: 38,
-            borderRadius: 10,
-            border: 'none',
-            background: 'transparent',
+            width: 36,
+            height: 36,
+            borderRadius: '50%',
+            border: '1px solid rgba(255,255,255,0.24)',
+            background: menuOpen ? 'rgba(15,23,42,0.55)' : 'rgba(255,255,255,0.14)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            color: '#FFFFFF',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            transition: 'all 0.2s',
+            transition: 'all 0.2s ease',
+            flexShrink: 0,
           }}
-          onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(0,0,0,0.04)'; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+          onMouseEnter={(e) => { if (!menuOpen) e.currentTarget.style.background = 'rgba(255,255,255,0.24)'; }}
+          onMouseLeave={(e) => { if (!menuOpen) e.currentTarget.style.background = 'rgba(255,255,255,0.14)'; }}
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A1A1A" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="4" y1="7" x2="20" y2="7" />
             <line x1="4" y1="12" x2="20" y2="12" />
             <line x1="4" y1="17" x2="20" y2="17" />
@@ -727,41 +745,73 @@ function MobileTopBar({
       <div
         onClick={onCloseMenu}
         style={{
-          position: 'fixed', inset: 0, zIndex: 1001, background: 'rgba(26,26,26,0.45)',
-          backdropFilter: 'blur(2px)', opacity: menuOpen ? 1 : 0,
-          pointerEvents: menuOpen ? 'auto' : 'none', transition: 'opacity 0.25s',
+          position: 'fixed', inset: 0, zIndex: 1001, background: 'rgba(15,23,42,0.35)',
+          backdropFilter: 'blur(3px)', opacity: menuOpen ? 1 : 0,
+          pointerEvents: menuOpen ? 'auto' : 'none', transition: 'opacity 0.2s',
         }}
       />
 
-      {/* ===== Slide-in Drawer ===== */}
+      {/* ===== Compact Floating Menu Panel ===== */}
       <nav style={{
-        position: 'fixed', top: 0, right: 0, bottom: 0, width: 280, maxWidth: '85vw', zIndex: 1002,
-        background: '#FFFFFF', boxShadow: '-8px 0 32px rgba(0,0,0,0.15)',
-        transform: menuOpen ? 'translateX(0)' : 'translateX(100%)',
-        transition: 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
-        display: 'flex', flexDirection: 'column', gap: 6, padding: '20px 16px',
+        position: 'fixed',
+        top: 14,
+        right: 14,
+        width: 245,
+        maxWidth: 'calc(100vw - 28px)',
+        maxHeight: 'calc(100vh - 28px)',
+        overflowY: 'auto',
+        zIndex: 1002,
+        background: '#FFFFFF',
+        borderRadius: 22,
+        border: '1px solid #E2E8F0',
+        boxShadow: '0 20px 50px rgba(15,23,42,0.18)',
+        transform: menuOpen ? 'translateY(0) scale(1)' : 'translateY(-8px) scale(0.95)',
+        opacity: menuOpen ? 1 : 0,
+        pointerEvents: menuOpen ? 'auto' : 'none',
+        transformOrigin: 'top right',
+        transition: 'all 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 3,
+        padding: '12px',
       }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <span style={{ fontSize: 18, fontWeight: 900, color: '#1A1A1A' }}>Menu</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 4px 10px', borderBottom: '1px solid #F1F5F9', marginBottom: 4 }}>
+          <span style={{ fontSize: 12, fontWeight: 800, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.8px' }}>Menu</span>
           <button onClick={onCloseMenu} aria-label="Close menu" style={{
-            background: 'rgba(26,26,26,0.05)', border: 'none', width: 32, height: 32,
-            borderRadius: 8, cursor: 'pointer', fontSize: 16, color: '#1A1A1A',
+            background: '#F1F5F9', border: 'none', width: 28, height: 28,
+            borderRadius: '50%', cursor: 'pointer', color: '#475569',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
         </div>
         {menuItems.map((item, i) => (
-          <button key={i} onClick={() => { item.onClick(); onCloseMenu(); }} style={{
-            textAlign: 'left', background: 'transparent', border: 'none', padding: '12px 10px',
-            borderRadius: 10, fontSize: 15, fontWeight: 600, color: '#1A1A1A', cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: 10,
-          }}>
-            <span style={{ fontSize: 18 }}>{item.icon}</span>
-            {item.label}
+          <button
+            key={i}
+            onClick={() => { item.onClick(); onCloseMenu(); }}
+            style={{
+              textAlign: 'left',
+              background: 'transparent',
+              border: 'none',
+              padding: '9px 10px',
+              borderRadius: 12,
+              fontSize: 13.5,
+              fontWeight: 600,
+              color: '#0F172A',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              transition: 'background 0.15s',
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = '#F8FAFC'; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+          >
+            <span style={{ width: 26, height: 26, borderRadius: 8, background: '#F8FAFC', border: '1px solid #F1F5F9', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, flexShrink: 0 }}>{item.icon}</span>
+            <span style={{ lineHeight: 1.25 }}>{item.label}</span>
           </button>
         ))}
       </nav>
@@ -944,22 +994,22 @@ function DoomsdayTimer({ score }: { score: number }) {
   }, [score]);
 
   const timeBlock = (val: string, label: string) => (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'rgba(255,255,255,0.05)', padding: '12px 16px', borderRadius: 12, border: '1px solid rgba(255,255,255,0.1)', boxShadow: "0 4px 12px rgba(0,0,0,0.2)" }}>
-      <span style={{ fontSize: 32, fontWeight: 900, color: "#FFFFFF", fontFamily: "monospace", letterSpacing: "-1px" }}>{val}</span>
-      <span style={{ fontSize: 10, color: "#94A3B8", fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px', marginTop: 4 }}>{label}</span>
+    <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'rgba(255,255,255,0.05)', padding: '10px 4px', borderRadius: 12, border: '1px solid rgba(255,255,255,0.1)', boxShadow: "0 4px 12px rgba(0,0,0,0.2)" }}>
+      <span style={{ fontSize: "clamp(20px, 6vw, 28px)", fontWeight: 900, color: "#FFFFFF", fontFamily: "monospace", letterSpacing: "-1px", lineHeight: 1.1 }}>{val}</span>
+      <span style={{ fontSize: 9, color: "#94A3B8", fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.8px', marginTop: 4 }}>{label}</span>
     </div>
   );
 
   return (
     <>
-      <div style={{ display: "flex", gap: 12, justifyContent: "center", width: "100%", marginBottom: 16 }}>
+      <div style={{ display: "flex", gap: 8, justifyContent: "center", width: "100%", marginBottom: 14 }}>
         {timeBlock(timeLeft.d, 'Days')}
         {timeBlock(timeLeft.h, 'Hrs')}
         {timeBlock(timeLeft.m, 'Min')}
         {timeBlock(timeLeft.s, 'Sec')}
       </div>
-      <p style={{ color: "#94A3B8", fontSize: 15, marginTop: 16, fontWeight: 500, lineHeight: 1.6 }}>
-        Based on your CV's current ATS match rate (<strong style={{ color: "#FFF" }}>{score}%</strong>), AI is projected to automate your core duties by <strong style={{ color: "#FFF" }}>{targetDateStr}</strong>.
+      <p style={{ color: "#94A3B8", fontSize: "clamp(13px, 3.5vw, 14px)", margin: "10px 0 0", fontWeight: 500, lineHeight: 1.5 }}>
+        Based on your CV&apos;s current ATS match rate (<strong style={{ color: "#FFF" }}>{score}%</strong>), AI is projected to automate your core duties by <strong style={{ color: "#FFF" }}>{targetDateStr}</strong>.
       </p>
     </>
   );
@@ -1428,14 +1478,75 @@ setSalaryData(data.salaryEstimate || null);
   }, []);
 
 const mobileMenuItems: MobileMenuItem[] = [
-    { icon: '🏠', label: 'Home', onClick: () => router.push('/') },
-    { icon: '🎯', label: 'My Matched Jobs', onClick: () => { setCardStep('swipe'); setMapMode(false); } },
-    { icon: '🗺️', label: 'Company Heatmap', onClick: () => { setCardStep('swipe'); setMapMode(true); } },
-    { icon: '💰', label: 'Salary & ATS Report', onClick: () => setCardStep('salary') },
-    { icon: '🔥', label: 'Activate Free Agent (Notice Period)', onClick: () => setShowFreeAgentModal(true) }, 
-    { icon: '🚀', label: 'Start Talent Auction (24h)', onClick: () => isPremium ? setShowAuctionModal(true) : setShowPaywall(true) }, 
-    { icon: '☢️', label: 'Toxic Offer X-Ray', onClick: () => setShowToxicScanner(true) }, 
-    { icon: '💬', label: 'WhatsApp Support', onClick: () => window.open('https://wa.me/917827664431', '_blank', 'noopener,noreferrer') },
+    {
+      icon: (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0066CC" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+          <polyline points="9 22 9 12 15 12 15 22" />
+        </svg>
+      ),
+      label: 'Home',
+      onClick: () => router.push('/'),
+    },
+    {
+      icon: (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+        </svg>
+      ),
+      label: 'My Matched Jobs',
+      onClick: () => { setCardStep('swipe'); setMapMode(false); },
+    },
+    {
+      icon: (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="12" y1="1" x2="12" y2="23" />
+          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+        </svg>
+      ),
+      label: 'Salary & ATS Report',
+      onClick: () => setCardStep('salary'),
+    },
+    {
+      icon: (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+        </svg>
+      ),
+      label: 'Activate Free Agent (Notice Period)',
+      onClick: () => setShowFreeAgentModal(true),
+    },
+    {
+      icon: (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6366F1" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+          <polyline points="17 6 23 6 23 12" />
+        </svg>
+      ),
+      label: 'Start Talent Auction (24h)',
+      onClick: () => isPremium ? setShowAuctionModal(true) : setShowPaywall(true),
+    },
+    {
+      icon: (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+      ),
+      label: 'Toxic Offer X-Ray',
+      onClick: () => setShowToxicScanner(true),
+    },
+    {
+      icon: (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#16A34A" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+        </svg>
+      ),
+      label: 'WhatsApp Support',
+      onClick: () => window.open('https://wa.me/917827664431', '_blank', 'noopener,noreferrer'),
+    },
   ];
 
   if (status === "loading") {
@@ -1562,29 +1673,27 @@ const mobileMenuItems: MobileMenuItem[] = [
 
       {/* ✅ Premium Doomsday Modal (Manual Close, Clear Text, No Emojis) */}
       {showDoomsday && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(11, 17, 32, 0.95)", backdropFilter: "blur(10px)", zIndex: 9999, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 20 }}>
-          <div style={{ border: "1px solid rgba(239,68,68,0.3)", background: "linear-gradient(180deg, #0B1120 0%, #17172B 100%)", padding: "40px 32px", borderRadius: 24, textAlign: "center", maxWidth: 500, width: "100%", boxShadow: "0 0 50px rgba(239,68,68,0.15)", position: "relative" }}>
+        <div style={{ position: "fixed", inset: 0, background: "rgba(11, 17, 32, 0.92)", backdropFilter: "blur(8px)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, boxSizing: "border-box" }}>
+          <div style={{ border: "1px solid rgba(239,68,68,0.3)", background: "linear-gradient(180deg, #0B1120 0%, #17172B 100%)", padding: "clamp(20px, 5vw, 32px) clamp(16px, 4.5vw, 24px)", borderRadius: 22, textAlign: "center", maxWidth: 380, width: "100%", boxSizing: "border-box", boxShadow: "0 0 40px rgba(239,68,68,0.18)", position: "relative" }}>
             
-            <button onClick={() => setShowDoomsday(false)} style={{ position: "absolute", top: 16, right: 16, background: "transparent", border: "none", color: "#64748B", fontSize: 24, cursor: "pointer", transition: "color 0.2s", display: "flex", alignItems: "center", justifyContent: "center" }} onMouseEnter={e => e.currentTarget.style.color = "#FFF"} onMouseLeave={e => e.currentTarget.style.color = "#64748B"} aria-label="Close">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            <button onClick={() => setShowDoomsday(false)} style={{ position: "absolute", top: 12, right: 12, background: "transparent", border: "none", color: "#64748B", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 4 }} aria-label="Close">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
             
-            <div style={{ width: 64, height: 64, borderRadius: "50%", border: "2px dashed #EF4444", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 24px", animation: "spin 4s linear infinite" }}>
-               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2.5" style={{ animation: "spin 4s linear infinite reverse" }}><path d="M12 2v20M17 5l-10 14M22 12H2M19 17L5 7"/></svg>
+            <div style={{ width: 46, height: 46, borderRadius: "50%", border: "2px dashed #EF4444", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 14px", animation: "spin 4s linear infinite" }}>
+               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2.5" style={{ animation: "spin 4s linear infinite reverse" }}><path d="M12 2v20M17 5l-10 14M22 12H2M19 17L5 7"/></svg>
             </div>
             
-            <h2 style={{ color: "#EF4444", fontSize: 13, fontWeight: 900, letterSpacing: "3px", textTransform: "uppercase", marginBottom: 16 }}>AI Replacement Trajectory</h2>
+            <h2 style={{ color: "#EF4444", fontSize: 11, fontWeight: 900, letterSpacing: "2.2px", textTransform: "uppercase", margin: "0 0 14px" }}>AI Replacement Trajectory</h2>
             
-            {/* ✅ Dynamic Personalized Live Countdown Timer replacing hardcoded text */}
             <DoomsdayTimer score={atsScoreClamped} />
             
-            <div style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: 12, padding: 16, marginTop: 24 }}>
-               <p style={{ color: "#FCA5A5", fontSize: 13, margin: 0, fontWeight: 600 }}>Action Required: Upgrade your skills today and lock in your peak market salary.</p>
+            <div style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.2)", borderRadius: 12, padding: "12px 14px", marginTop: 16 }}>
+               <p style={{ color: "#FCA5A5", fontSize: 12, margin: 0, fontWeight: 600, lineHeight: 1.45 }}>Action Required: Upgrade your skills today and lock in your peak market salary.</p>
             </div>
             
-            {/* ✅ FIX: Pill Style Acknowledge Button */}
-            <button onClick={() => setShowDoomsday(false)} style={{ marginTop: 24, width: "100%", background: "#EF4444", color: "#FFF", padding: "16px", borderRadius: 999, fontWeight: 800, border: "none", cursor: "pointer", fontSize: 15, boxShadow: "0 4px 16px rgba(239,68,68,0.4)" }}>
-              Acknowledge & View Market Value →
+            <button onClick={() => setShowDoomsday(false)} style={{ marginTop: 16, width: "100%", background: "#EF4444", color: "#FFF", padding: "13px 16px", borderRadius: 999, fontWeight: 800, border: "none", cursor: "pointer", fontSize: 14, boxShadow: "0 4px 16px rgba(239,68,68,0.35)" }}>
+              View My Market Value →
             </button>
           </div>
         </div>
@@ -1668,7 +1777,14 @@ const mobileMenuItems: MobileMenuItem[] = [
                 </h1>
                 
                 <p style={{ fontSize: "clamp(14px, 3.8vw, 17px)", fontWeight: 600, color: "#475569", margin: "0 0 8px 0", lineHeight: 1.45 }}>
-                  <strong style={{ color: "#0066CC", fontWeight: 900 }}>JobSwitchers</strong> continuously analyzes
+                  <span style={{
+                    fontFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+                    letterSpacing: "-0.6px",
+                    color: "#0c0c0c",
+                  }}>
+                    <span style={{ fontWeight: 500 }}>Job</span>
+                    <span style={{ fontWeight: 800 }}>Switchers</span>
+                  </span>{" "}continuously analyzes
                 </p>
 
                 <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap", margin: "0 0 8px 0" }}>
@@ -1929,7 +2045,10 @@ const mobileMenuItems: MobileMenuItem[] = [
                       </button>
                       <button onClick={() => { setActiveTab("global"); setMapMode(false); setCurrentIndex(0); setViewingOthers(false); }} style={{ flex: 1, padding: "10px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, background: activeTab === "global" && !mapMode ? "#FFFFFF" : "transparent", color: activeTab === "global" && !mapMode ? "#0F172A" : "#64748B", border: "none", cursor: "pointer", boxShadow: activeTab === "global" && !mapMode ? "0 2px 8px rgba(0,0,0,0.08)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-                        e-jobs
+                        <span>e-jobs</span>
+                        {(globalJobs.length > 0 || globalOther.length > 0) && (
+                          <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#10B981", boxShadow: "0 0 6px rgba(16,185,129,0.7)", flexShrink: 0 }} />
+                        )}
                       </button>
                       <button onClick={() => setMapMode(true)} style={{ flex: 1, padding: "10px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, background: mapMode ? "#0F172A" : "transparent", color: mapMode ? "#FFFFFF" : "#64748B", border: "none", cursor: "pointer", boxShadow: mapMode ? "0 4px 12px rgba(15,23,42,0.3)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
@@ -2277,42 +2396,71 @@ return (
   </button>
 </div>
 
-                                {/* Why this job matches you (Hover Breakdown) - Subtle Pill Style */}
-<div
-onMouseEnter={() => setHoveredJobId(currentJob.id)}
-onMouseLeave={() => setHoveredJobId(null)}
-style={{ 
-  marginTop: 8, 
-  background: "#F8FAFC", 
-  borderRadius: 999, 
-  padding: "12px 16px", 
-  border: "1px solid #E2E8F0", 
-  position: "relative",
-  cursor: "pointer",
-  transition: "all 0.2s"
-}}
->
-<div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2.5"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M4 4l1.5 3.5L9 9l-3.5 1.5L4 14l-1.5-3.5L-1 9l3.5-1.5z"/></svg>
-<span style={{ color: "#475569", fontSize: 13, fontWeight: 600 }}>Why you're a great fit</span>
-</div>
-<div style={{ padding: 6, borderRadius: "50%", background: "#E2E8F0", display: "flex", alignItems: "center", justifyContent: "center" }}>
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748B" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-</div>
-</div>
+{/* Why you're a great fit (Tap/Hover Breakdown — Fits Mobile Card Cleanly) */}
+                                <div
+                                  onClick={() => setHoveredJobId(hoveredJobId === currentJob.id ? null : currentJob.id)}
+                                  onMouseEnter={() => setHoveredJobId(currentJob.id)}
+                                  onMouseLeave={() => setHoveredJobId(null)}
+                                  style={{
+                                    marginTop: 8,
+                                    background: "#F8FAFC",
+                                    borderRadius: 999,
+                                    padding: "12px 16px",
+                                    border: "1px solid #E2E8F0",
+                                    position: "relative",
+                                    cursor: "pointer",
+                                    transition: "all 0.2s",
+                                  }}
+                                >
+                                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10B981" strokeWidth="2.5"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M4 4l1.5 3.5L9 9l-3.5 1.5L4 14l-1.5-3.5L-1 9l3.5-1.5z"/></svg>
+                                      <span style={{ color: "#475569", fontSize: 13, fontWeight: 600 }}>Why you&apos;re a great fit</span>
+                                    </div>
+                                    <div style={{ padding: 6, borderRadius: "50%", background: hoveredJobId === currentJob.id ? "#0F172A" : "#E2E8F0", color: hoveredJobId === currentJob.id ? "#FFFFFF" : "#64748B", display: "flex", alignItems: "center", justifyContent: "center", transition: "all 0.2s" }}>
+                                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                    </div>
+                                  </div>
 
-                                  {/* Tooltip Overlay */}
-                                  <div style={{ position: "absolute", top: 50, right: 16, zIndex: 30, background: "#0F172A", color: "#FFFFFF", padding: "16px", borderRadius: 16, boxShadow: "0 12px 32px rgba(0,0,0,0.25)", width: 280, opacity: hoveredJobId === currentJob.id ? 1 : 0, pointerEvents: hoveredJobId === currentJob.id ? "auto" : "none", transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)", fontSize: 13, lineHeight: 1.6 }}>
-                                    <strong style={{ display: "block", marginBottom: 8, color: "#10B981" }}>Requirements Match</strong>
+                                  {/* Full-Width Responsive Match Card */}
+                                  <div style={{
+                                    position: "absolute",
+                                    top: "calc(100% + 8px)",
+                                    left: 0,
+                                    right: 0,
+                                    width: "100%",
+                                    boxSizing: "border-box",
+                                    zIndex: 30,
+                                    background: "#0F172A",
+                                    color: "#E2E8F0",
+                                    padding: "14px 16px",
+                                    borderRadius: 16,
+                                    boxShadow: "0 14px 32px rgba(15,23,42,0.28)",
+                                    border: "1px solid rgba(255,255,255,0.08)",
+                                    textAlign: "left",
+                                    opacity: hoveredJobId === currentJob.id ? 1 : 0,
+                                    transform: hoveredJobId === currentJob.id ? "translateY(0)" : "translateY(-4px)",
+                                    pointerEvents: hoveredJobId === currentJob.id ? "auto" : "none",
+                                    transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
+                                    fontSize: 12.5,
+                                    lineHeight: 1.5,
+                                  }}>
+                                    <div style={{ fontSize: 10.5, fontWeight: 800, color: "#34D399", textTransform: "uppercase", letterSpacing: "0.8px", marginBottom: 8 }}>
+                                      Key Skill Alignment
+                                    </div>
                                     <ul style={{ margin: 0, paddingLeft: 16, display: "flex", flexDirection: "column", gap: 6 }}>
-                                      {currentJob.matchingSkills?.slice(0,3).map((skill: string, i: number) => (
-                                        <li key={i}>Your <strong>{skill}</strong> background matches correctly.</li>
-                                      )) || <li>Relevant experience detected in critical CRM workflow sectors.</li>}
+                                      {currentJob.matchingSkills && currentJob.matchingSkills.length > 0 ? (
+                                        currentJob.matchingSkills.slice(0, 3).map((skill: string, i: number) => (
+                                          <li key={i}>
+                                            Direct match with your <strong style={{ color: "#FFFFFF" }}>{skill}</strong> expertise.
+                                          </li>
+                                        ))
+                                      ) : (
+                                        <li>Your experience and role profile closely align with this position&apos;s core requirements.</li>
+                                      )}
                                     </ul>
                                   </div>
                                 </div>
-
                                 {/* Collapsible JD Dropdown - Subtle Pill Style */}
 <div style={{ marginTop: 8 }}>
 <button
