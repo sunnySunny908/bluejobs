@@ -1183,8 +1183,33 @@ const [totalRawJobs, setTotalRawJobs] = useState(0);
     setIsJdExpanded(false); 
   }, [currentIndex, activeTab]);
 
-  const user = (session?.user || GUEST_USER) as UserType;
-  const userName = user?.name || "Guest";
+const user = (session?.user || GUEST_USER) as UserType;
+
+  const { loggedInFullName, loggedInFirstName } = useMemo(() => {
+    const rawName = (session?.user?.name || "").trim();
+    const rawEmail = (session?.user?.email || "").trim();
+
+    if (rawName && rawName.toLowerCase() !== "guest" && rawName.toLowerCase() !== "guest user") {
+      const first = rawName.split(/\s+/)[0];
+      return {
+        loggedInFullName: rawName,
+        loggedInFirstName: first.charAt(0).toUpperCase() + first.slice(1).toLowerCase(),
+      };
+    }
+
+    if (rawEmail && rawEmail.includes("@")) {
+      const prefix = rawEmail.split("@")[0].replace(/[._0-9-]+/g, " ").trim();
+      const firstWord = prefix.split(/\s+/)[0];
+      if (firstWord && firstWord.length >= 2) {
+        const formatted = firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase();
+        return { loggedInFullName: formatted, loggedInFirstName: formatted };
+      }
+    }
+
+    return { loggedInFullName: "", loggedInFirstName: "" };
+  }, [session?.user?.name, session?.user?.email]);
+
+  const userName = loggedInFullName || "Guest";
 
   const indiaJobs = useMemo(() => jobs.filter(isIndiaJob), [jobs]);
   const globalJobs = useMemo(() => jobs.filter(isGlobalJob), [jobs]);
@@ -1681,7 +1706,7 @@ const mobileMenuItems: MobileMenuItem[] = [
         <div style={styles.bgGradient} />
       </div>
 
-<FastTrackModal isOpen={showFastTrackModal} onClose={() => setShowFastTrackModal(false)} userName={userName} />
+<FastTrackModal isOpen={showFastTrackModal} onClose={() => setShowFastTrackModal(false)} userName={loggedInFirstName || candidateName || "there"} />
       <PaymentSuccessModal isOpen={showPaymentSuccessModal} onClose={() => setShowPaymentSuccessModal(false)} details={invoiceDetails} />
 
       {/* ✅ ACTUAL FEATURE: Free Agent Modal */}
@@ -1991,7 +2016,7 @@ const mobileMenuItems: MobileMenuItem[] = [
 
                     <div style={{ position: "relative", zIndex: 2 }}>
                       <h3 style={{ fontSize: 26, fontWeight: 900, color: "#0F172A", marginBottom: 8, letterSpacing: "-0.5px", lineHeight: 1.2 }}>
-                        Hi, {candidateName || userName.split(" ")[0] || "there"}
+                        Hi, {loggedInFirstName || candidateName || "there"}
                       </h3>
                       <p style={{ fontSize: 15, color: "#64748B", fontWeight: 600, margin: "0 0 20px 0", lineHeight: 1.5 }}>
                         Your current market value is <strong style={{ color: "#0F172A" }}>based on the CV you shared</strong>:
