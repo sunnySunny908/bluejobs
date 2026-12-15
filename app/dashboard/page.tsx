@@ -627,6 +627,94 @@ function LiveJobMeter() {
   );
 }
 
+const PAIN_POINT_SLIDES = [
+  { prefix: "Stop applying to", strike: "black holes" },
+  { prefix: "Stop chasing", strike: "ghost jobs" },
+  { prefix: "Stop losing to", strike: "ATS bots" },
+  { prefix: "Stop begging for", strike: "HR callbacks" },
+  { prefix: "Stop settling for", strike: "lowball CTC" },
+  { prefix: "Stop signing", strike: "toxic bonds" },
+  { prefix: "Stop getting", strike: "auto-rejected" },
+  { prefix: "Stop wasting time on", strike: "dead portals" },
+  { prefix: "Stop guessing", strike: "your worth" },
+  { prefix: "Stop working in", strike: "underpaid roles" },
+];
+
+function PainPointOdometer() {
+  const slides = [...PAIN_POINT_SLIDES, PAIN_POINT_SLIDES[0]];
+  const [idx, setIdx] = useState(0);
+  const [animate, setAnimate] = useState(true);
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (paused) return;
+    const timer = setInterval(() => {
+      setAnimate(true);
+      setIdx((prev) => prev + 1);
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [paused]);
+
+  const handleTransitionEnd = () => {
+    if (idx >= PAIN_POINT_SLIDES.length) {
+      setAnimate(false);
+      setIdx(0);
+    }
+  };
+
+  const slotHeight = "2.34em";
+
+  return (
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      style={{
+        width: "100%",
+        height: slotHeight,
+        overflow: "hidden",
+        margin: "0 0 10px 0",
+        fontSize: "clamp(26px, 7.5vw, 40px)",
+        fontWeight: 900,
+        color: "#0F172A",
+        lineHeight: 1.12,
+        letterSpacing: "-1px",
+        userSelect: "none",
+      }}
+    >
+      <div
+        onTransitionEnd={handleTransitionEnd}
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          transform: `translate3d(0, -${idx * 2.34}em, 0)`,
+          transition: animate ? "transform 0.7s cubic-bezier(0.22, 1, 0.36, 1)" : "none",
+          willChange: "transform",
+        }}
+      >
+        {slides.map((item, i) => (
+          <div
+            key={`${item.strike}-${i}`}
+            aria-hidden={i !== idx}
+            style={{
+              height: slotHeight,
+              display: "flex",
+              alignItems: "center",
+            }}
+          >
+            <span>
+              {item.prefix}{" "}
+              <span style={{ color: "#94A3B8", textDecoration: "line-through" }}>
+                {item.strike}
+              </span>
+              .
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ============================================================================
    📱 MOBILE WEB TOP BAR — Home icon + Hamburger slide-in drawer (standalone UI)
    ============================================================================ */
@@ -1076,9 +1164,10 @@ const [negotiationTip, setNegotiationTip] = useState("");
     const [hoveredJobId, setHoveredJobId] = useState<string | null>(null); // ✅ For eye tooltip hover
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false); // 📱 Mobile top bar drawer
 
- const [activeTab, setActiveTab] = useState<"india" | "global">("india");
+const [activeTab, setActiveTab] = useState<"india" | "global">("india");
 const [currentIndex, setCurrentIndex] = useState(0);
 const [viewingOthers, setViewingOthers] = useState(false);
+const [swipeDir, setSwipeDir] = useState<"next" | "prev">("next");
 const [totalRawJobs, setTotalRawJobs] = useState(0);
   const [arbitrageCTC, setArbitrageCTC] = useState("");
   const [arbitrageExp, setArbitrageExp] = useState("");
@@ -1563,8 +1652,30 @@ const mobileMenuItems: MobileMenuItem[] = [
   const showFilterCardStep = cardStep === "filter";
   const showSwipeStep = cardStep === "swipe";
 
-  return (
+ return (
     <div style={styles.container}>
+      <style>{`
+        @keyframes cardPopUp {
+          0% { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.96); }
+          100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+        }
+        @keyframes jobCardEnterNext {
+          0% { opacity: 0; transform: translate3d(34px, 14px, 0) rotate(1.4deg) scale(0.97); }
+          100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+        }
+        @keyframes jobCardEnterPrev {
+          0% { opacity: 0; transform: translate3d(-34px, 14px, 0) rotate(-1.4deg) scale(0.97); }
+          100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+        }
+        @keyframes spin {
+          0% { transform: rotate(0deg); }
+          100% { transform: rotate(360deg); }
+        }
+        @keyframes shimmer {
+          0% { left: -100%; }
+          100% { left: 200%; }
+        }
+      `}</style>
       {/* Background */}
       <div style={styles.bgContainer}>
         <div style={styles.bgGradient} />
@@ -1772,8 +1883,8 @@ const mobileMenuItems: MobileMenuItem[] = [
                   {/* ✅ Psychological Typography (Responsive for all mobile widths) */}
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", textAlign: "left", margin: "0 0 20px", width: "100%", maxWidth: 460 }}>
                 
-                <h1 style={{ fontSize: "clamp(26px, 7.5vw, 40px)", fontWeight: 900, color: "#0F172A", lineHeight: 1.12, letterSpacing: "-1px", margin: "0 0 10px 0" }}>
-                  Stop applying to <span style={{ color: "#94A3B8", textDecoration: "line-through" }}>black holes</span>.
+                <h1 style={{ margin: 0, width: "100%", fontSize: "inherit", fontWeight: "inherit" }}>
+                  <PainPointOdometer />
                 </h1>
                 
                 <p style={{ fontSize: "clamp(14px, 3.8vw, 17px)", fontWeight: 600, color: "#475569", margin: "0 0 8px 0", lineHeight: 1.45 }}>
@@ -1865,7 +1976,7 @@ const mobileMenuItems: MobileMenuItem[] = [
                     ================================================================= */}
                 {showSalaryCardStep && salaryData && (
                   <div style={styles.cardStack}>
-                    <div style={{ ...styles.tinderCard, position: "relative", width: "100%", maxWidth: 420, boxSizing: "border-box", background: "#FFFFFF", boxShadow: "0 16px 36px -12px rgba(15,23,42,0.12), 0 0 0 1px rgba(15,23,42,0.06)", overflow: "hidden", padding: "clamp(18px, 5vw, 28px)", textAlign: "left", display: "flex", flexDirection: "column" }}>
+                    <div style={{ ...styles.tinderCard, position: "relative", width: "100%", maxWidth: 420, boxSizing: "border-box", background: "#FFFFFF", boxShadow: "0 16px 36px -12px rgba(15,23,42,0.12), 0 0 0 1px rgba(15,23,42,0.06)", overflow: "hidden", padding: "clamp(18px, 5vw, 28px)", textAlign: "left", display: "flex", flexDirection: "column", animation: "cardPopUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both", willChange: "transform, opacity" }}>
                     
                     <button onClick={() => setCardStep("upload")} style={{ position: "absolute", top: 24, right: 24, background: "rgba(15,23,42,0.05)", border: "none", width: 40, height: 40, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 20, color: "#64748B", transition: "background 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "rgba(15,23,42,0.1)"} onMouseLeave={(e) => e.currentTarget.style.background = "rgba(15,23,42,0.05)"} aria-label="Go back">
                       ↩
@@ -1986,7 +2097,7 @@ const mobileMenuItems: MobileMenuItem[] = [
                     ================================================================= */}
                 {showFilterCardStep && (
                   <div style={styles.cardStack}>
-                    <div style={{ ...styles.tinderCard, position: "relative", width: "100%", maxWidth: 420, boxSizing: "border-box", background: "#FFFFFF", boxShadow: "0 16px 36px -12px rgba(15,23,42,0.12), 0 0 0 1px rgba(15,23,42,0.06)", overflow: "hidden", padding: "clamp(18px, 5vw, 28px)", display: "flex", flexDirection: "column", textAlign: "left" }}>
+                    <div style={{ ...styles.tinderCard, position: "relative", width: "100%", maxWidth: 420, boxSizing: "border-box", background: "#FFFFFF", boxShadow: "0 16px 36px -12px rgba(15,23,42,0.12), 0 0 0 1px rgba(15,23,42,0.06)", overflow: "hidden", padding: "clamp(18px, 5vw, 28px)", display: "flex", flexDirection: "column", textAlign: "left", animation: "cardPopUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both", willChange: "transform, opacity" }}>
                       
                       {/* ✅ FIX: Back Button Top Right */}
                       <button onClick={() => setCardStep("salary")} style={{ position: "absolute", top: 24, right: 24, background: "rgba(15,23,42,0.05)", border: "none", width: 40, height: 40, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 20, color: "#64748B", transition: "background 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "rgba(15,23,42,0.1)"} onMouseLeave={(e) => e.currentTarget.style.background = "rgba(15,23,42,0.05)"} aria-label="Go back">
@@ -2039,11 +2150,11 @@ const mobileMenuItems: MobileMenuItem[] = [
                     
                     {/* ✅ FIX: Pill Tabs, SVGs, Marketing Text */}
                     <div style={{ display: "flex", gap: 4, marginBottom: 24, background: "#F8FAFC", padding: 6, borderRadius: 999, border: "1px solid #E2E8F0" }}>
-                      <button onClick={() => { setActiveTab("india"); setMapMode(false); setCurrentIndex(0); setViewingOthers(false); }} style={{ flex: 1, padding: "10px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, background: activeTab === "india" && !mapMode ? "#FFFFFF" : "transparent", color: activeTab === "india" && !mapMode ? "#0F172A" : "#64748B", border: "none", cursor: "pointer", boxShadow: activeTab === "india" && !mapMode ? "0 2px 8px rgba(0,0,0,0.08)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                      <button onClick={() => { setSwipeDir("next"); setActiveTab("india"); setMapMode(false); setCurrentIndex(0); setViewingOthers(false); }} style={{ flex: 1, padding: "10px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, background: activeTab === "india" && !mapMode ? "#FFFFFF" : "transparent", color: activeTab === "india" && !mapMode ? "#0F172A" : "#64748B", border: "none", cursor: "pointer", boxShadow: activeTab === "india" && !mapMode ? "0 2px 8px rgba(0,0,0,0.08)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
                         Near 70km
                       </button>
-                      <button onClick={() => { setActiveTab("global"); setMapMode(false); setCurrentIndex(0); setViewingOthers(false); }} style={{ flex: 1, padding: "10px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, background: activeTab === "global" && !mapMode ? "#FFFFFF" : "transparent", color: activeTab === "global" && !mapMode ? "#0F172A" : "#64748B", border: "none", cursor: "pointer", boxShadow: activeTab === "global" && !mapMode ? "0 2px 8px rgba(0,0,0,0.08)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+                      <button onClick={() => { setSwipeDir("next"); setActiveTab("global"); setMapMode(false); setCurrentIndex(0); setViewingOthers(false); }} style={{ flex: 1, padding: "10px 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, background: activeTab === "global" && !mapMode ? "#FFFFFF" : "transparent", color: activeTab === "global" && !mapMode ? "#0F172A" : "#64748B", border: "none", cursor: "pointer", boxShadow: activeTab === "global" && !mapMode ? "0 2px 8px rgba(0,0,0,0.08)" : "none", transition: "all 0.2s", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
                         <span>e-jobs</span>
                         {(globalJobs.length > 0 || globalOther.length > 0) && (
@@ -2057,7 +2168,7 @@ const mobileMenuItems: MobileMenuItem[] = [
                     </div>
 
                     {mapMode ? (
-<div style={{ background: "#FFFFFF", borderRadius: 28, display: "flex", flexDirection: "column", border: "1px solid #E2E8F0", boxShadow: "0 20px 40px rgba(15,23,42,0.08)", overflow: "hidden", width: "100%", maxWidth: 420 }}>
+<div style={{ background: "#FFFFFF", borderRadius: 28, display: "flex", flexDirection: "column", border: "1px solid #E2E8F0", boxShadow: "0 20px 40px rgba(15,23,42,0.08)", overflow: "hidden", width: "100%", maxWidth: 420, animation: "cardPopUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both", willChange: "transform, opacity" }}>
   {/* Premium Header */}
   <div style={{ padding: "24px 24px 20px", background: "linear-gradient(135deg, #0F172A 0%, #1E293B 100%)", color: "#FFFFFF", position: "relative", overflow: "hidden" }}>
     <div style={{ position: "absolute", top: -20, right: -20, width: 100, height: 100, background: "radial-gradient(circle, rgba(16,185,129,0.15) 0%, transparent 70%)", borderRadius: "50%" }} />
@@ -2244,34 +2355,34 @@ const mobileMenuItems: MobileMenuItem[] = [
                       const currentJob = displayJobs[currentIndex];
                       if (!currentJob && viewingOthers) {
                         return (
-                          <div style={styles.emptyState}>
+                          <div style={{ ...styles.emptyState, animation: "cardPopUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both" }}>
                             <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
                             <h4 style={{ color: "#1A1A1A", marginBottom: 8 }}>You&apos;re all caught up!</h4>
                             <p style={{ color: "rgba(26,26,26,0.6)", fontSize: 14, marginBottom: 20 }}>You&apos;ve seen all the broader matches too.</p>
-                            <button onClick={() => { setViewingOthers(false); setCurrentIndex(0); }} style={styles.refreshBtn}>↻ Back to Top Matches</button>
+                            <button onClick={() => { setSwipeDir("next"); setViewingOthers(false); setCurrentIndex(0); }} style={styles.refreshBtn}>↻ Back to Top Matches</button>
                           </div>
                         );
                       }
 
                       if (!currentJob && otherFilteredJobs.length > 0) {
                         return (
-                          <div style={{ background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)", borderRadius: 24, padding: "32px 24px", textAlign: "center", boxShadow: "0 24px 48px -12px rgba(217,119,6,0.4)", color: "#FFFFFF", minHeight: 420, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
+                          <div style={{ background: "linear-gradient(135deg, #f59e0b 0%, #d97706 100%)", borderRadius: 24, padding: "32px 24px", textAlign: "center", boxShadow: "0 24px 48px -12px rgba(217,119,6,0.4)", color: "#FFFFFF", minHeight: 420, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", animation: "cardPopUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both" }}>
                             <div style={{ fontSize: 64, marginBottom: 16, filter: "drop-shadow(0 4px 12px rgba(0,0,0,0.2))" }}>🚀</div>
                             <h3 style={{ fontSize: 24, fontWeight: 900, marginBottom: 12, textShadow: "0 2px 4px rgba(0,0,0,0.15)" }}>You&apos;ve seen the best matches!</h3>
                             <p style={{ fontSize: 16, fontWeight: 600, marginBottom: 28, opacity: 0.95, maxWidth: 300, lineHeight: 1.5 }}>We found <strong>{otherFilteredJobs.length} more opportunities</strong> that you might like.</p>
-                            <button onClick={() => { setViewingOthers(true); setCurrentIndex(0); }} style={{ background: "#FFFFFF", color: "#d97706", border: "none", padding: "16px 32px", borderRadius: 999, fontSize: 16, fontWeight: 900, cursor: "pointer", boxShadow: "0 8px 24px rgba(0,0,0,0.2)" }}>Explore {otherFilteredJobs.length} More Jobs →</button>
-                            <button onClick={() => { setViewingOthers(false); setCurrentIndex(0); }} style={{ background: "transparent", color: "#FFFFFF", border: "2px solid rgba(255,255,255,0.5)", padding: "12px 24px", borderRadius: 999, fontSize: 14, fontWeight: 700, cursor: "pointer", marginTop: 16 }}>↻ Start Over Top Matches</button>
+                            <button onClick={() => { setSwipeDir("next"); setViewingOthers(true); setCurrentIndex(0); }} style={{ background: "#FFFFFF", color: "#d97706", border: "none", padding: "16px 32px", borderRadius: 999, fontSize: 16, fontWeight: 900, cursor: "pointer", boxShadow: "0 8px 24px rgba(0,0,0,0.2)" }}>Explore {otherFilteredJobs.length} More Jobs →</button>
+                            <button onClick={() => { setSwipeDir("next"); setViewingOthers(false); setCurrentIndex(0); }} style={{ background: "transparent", color: "#FFFFFF", border: "2px solid rgba(255,255,255,0.5)", padding: "12px 24px", borderRadius: 999, fontSize: 14, fontWeight: 700, cursor: "pointer", marginTop: 16 }}>↻ Start Over Top Matches</button>
                           </div>
                         );
                       }
 
                       if (!currentJob) {
                         return (
-                          <div style={styles.emptyState}>
+                          <div style={{ ...styles.emptyState, animation: "cardPopUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both" }}>
                             <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
                             <h4 style={{ color: "#1A1A1A", marginBottom: 8 }}>You&apos;re all caught up!</h4>
                             <p style={{ color: "rgba(26,26,26,0.6)", fontSize: 14, marginBottom: 20 }}>{activeTab === "india" ? "No more local jobs. Check Global tab!" : "No more global jobs right now."}</p>
-                            <button onClick={() => setCurrentIndex(0)} style={styles.refreshBtn}>↻ Start Over</button>
+                            <button onClick={() => { setSwipeDir("next"); setCurrentIndex(0); }} style={styles.refreshBtn}>↻ Start Over</button>
                           </div>
                         );
                       }
@@ -2281,7 +2392,16 @@ const mobileMenuItems: MobileMenuItem[] = [
 
 return (
   <div style={styles.cardStack}>
-    <div key={currentJob.id || currentIndex} style={{ width: "100%", display: "flex", justifyContent: "center" }}>
+    <div
+      key={`${activeTab}-${viewingOthers}-${currentJob.id || currentIndex}`}
+      style={{
+        width: "100%",
+        display: "flex",
+        justifyContent: "center",
+        animation: `${swipeDir === "prev" ? "jobCardEnterPrev" : "jobCardEnterNext"} 0.42s cubic-bezier(0.22, 1, 0.36, 1) both`,
+        willChange: "transform, opacity",
+      }}
+    >
       <div style={{
         background: "#FFFFFF",
         borderRadius: 28,
