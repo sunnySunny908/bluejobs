@@ -1749,7 +1749,7 @@ const mobileMenuItems: MobileMenuItem[] = [
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", zIndex: 9999, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div style={{ background: "#FFF", padding: 32, borderRadius: 24, width: "100%", maxWidth: 400, textAlign: "center" }}>
             <div style={{ fontSize: 48, marginBottom: 16 }}>☢️</div>
-            <h2 style={{ fontSize: 20, fontWeight: 900, marginBottom: 8 }}>Toxic Offer X-Ray</h2>
+            <h2 style={{ fontSize: 20, fontWeight: 900, marginBottom: 8 }}>Offer letter X-Ray</h2>
             <p style={{ color: "#64748B", fontSize: 14, marginBottom: 24 }}>Upload an offer letter PDF to scan for hidden training bonds, 90-day notice periods, and liquidated damages.</p>
             
             <label style={{ display: "block", background: "#F1F5F9", border: "2px dashed #CBD5E1", padding: 32, borderRadius: 16, marginBottom: 24, cursor: "pointer", transition: "background 0.2s" }} onMouseEnter={(e) => e.currentTarget.style.background = "#E2E8F0"} onMouseLeave={(e) => e.currentTarget.style.background = "#F1F5F9"}>
@@ -2701,18 +2701,9 @@ onMouseLeave={(e) => { e.currentTarget.style.background = "#F8FAFC"; }}
         </div>
       </div>
 
-      {/* ✅ Feature: Highly Visible God-Mode Floating Menu */}
+      {/* ✅ Feature: Clean Floating Quick-Tools Menu */}
       <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 12, pointerEvents: "none" }}>
-        <div style={{ background: "#FFFFFF", borderRadius: 16, boxShadow: "0 10px 40px rgba(0,0,0,0.15)", padding: 8, display: "flex", flexDirection: "column", gap: 6, minWidth: 220, opacity: toolsMenuOpen ? 1 : 0, visibility: toolsMenuOpen ? "visible" : "hidden", pointerEvents: toolsMenuOpen ? "auto" : "none", transform: toolsMenuOpen ? "translateY(0) scale(1)" : "translateY(10px) scale(0.95)", transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)", transformOrigin: "bottom right", border: "1px solid #E2E8F0" }}>
-          
-          <button onClick={() => { setToolsMenuOpen(false); setShowFreeAgentModal(true); }} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 10, border: "none", background: "#FEF2F2", cursor: "pointer", color: "#EF4444", fontWeight: 800, fontSize: 13 }}>
-            <span style={{ fontSize: 18 }}>🔥</span> Free Agent Badge
-          </button>
-          
-          <button onClick={() => { setToolsMenuOpen(false); if(isPremium) setShowAuctionModal(true); else setShowPaywall(true); }} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 10, border: "none", background: "#EEF2FF", cursor: "pointer", color: "#4F46E5", fontWeight: 800, fontSize: 13 }}>
-            <span style={{ fontSize: 18 }}>🚀</span> Start Talent Auction
-          </button>
-          
+        <div style={{ background: "#FFFFFF", borderRadius: 16, boxShadow: "0 10px 40px rgba(0,0,0,0.15)", padding: 8, display: "flex", flexDirection: "column", gap: 6, minWidth: 210, opacity: toolsMenuOpen ? 1 : 0, visibility: toolsMenuOpen ? "visible" : "hidden", pointerEvents: toolsMenuOpen ? "auto" : "none", transform: toolsMenuOpen ? "translateY(0) scale(1)" : "translateY(10px) scale(0.95)", transition: "all 0.25s cubic-bezier(0.16, 1, 0.3, 1)", transformOrigin: "bottom right", border: "1px solid #E2E8F0" }}>
           <button onClick={() => { setToolsMenuOpen(false); setShowToxicScanner(true); }} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", borderRadius: 10, border: "none", background: "#F1F5F9", cursor: "pointer", color: "#334155", fontWeight: 800, fontSize: 13 }}>
             <span style={{ fontSize: 18 }}>☢️</span> Toxic Offer X-Ray
           </button>
