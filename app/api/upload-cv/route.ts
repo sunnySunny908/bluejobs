@@ -1,1224 +1,959 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-// @ts-ignore - Bypassing strict type checking for natural library
-import * as natural from 'natural';
+import { buildCandidateMatchProfile, evaluateJobRelevance } from '@/lib/job-matcher';
 
-// ==================== CONSTANTS: LOCATION DATABASE ====================
-const MAJOR_CITIES = [
-  // NCR & North
-  { name: "Delhi", lat: 28.6139, lon: 77.2090 }, { name: "New Delhi", lat: 28.6139, lon: 77.2090 },
-  { name: "Noida", lat: 28.5355, lon: 77.3910 }, { name: "Greater Noida", lat: 28.4744, lon: 77.5040 },
-  { name: "Gurgaon", lat: 28.4595, lon: 77.0266 }, { name: "Gurugram", lat: 28.4595, lon: 77.0266 },
-  { name: "Faridabad", lat: 28.4089, lon: 77.3178 }, { name: "Ghaziabad", lat: 28.6692, lon: 77.4538 },
-  { name: "Chandigarh", lat: 30.7333, lon: 76.7794 }, { name: "Lucknow", lat: 26.8467, lon: 80.9462 },
-  { name: "Kanpur", lat: 26.4499, lon: 80.3319 }, { name: "Jaipur", lat: 26.9124, lon: 75.7873 },
-  { name: "Jodhpur", lat: 26.2389, lon: 73.0243 }, { name: "Udaipur", lat: 24.5854, lon: 73.7125 },
-  { name: "Kota", lat: 25.2138, lon: 75.8648 }, { name: "Dehradun", lat: 30.3165, lon: 78.0322 },
-  { name: "Haridwar", lat: 29.9457, lon: 78.1642 }, { name: "Meerut", lat: 28.9845, lon: 77.7064 },
-  { name: "Agra", lat: 27.1767, lon: 78.0081 }, { name: "Varanasi", lat: 25.3176, lon: 82.9739 },
-  { name: "Prayagraj", lat: 25.4358, lon: 81.8463 }, { name: "Patna", lat: 25.6093, lon: 85.1376 },
-  { name: "Ranchi", lat: 23.3441, lon: 85.3096 }, { name: "Jamshedpur", lat: 22.8046, lon: 86.2029 },
-  { name: "Guwahati", lat: 26.1445, lon: 91.7362 }, { name: "Bhubaneswar", lat: 20.2961, lon: 85.8245 },
-  { name: "Cuttack", lat: 20.4625, lon: 85.8828 },
-  
-  // West
-  { name: "Mumbai", lat: 19.0760, lon: 72.8777 }, { name: "Thane", lat: 19.2183, lon: 72.9781 },
-  { name: "Navi Mumbai", lat: 19.0330, lon: 73.0297 }, { name: "Pune", lat: 18.5204, lon: 73.8567 },
-  { name: "Nashik", lat: 19.9975, lon: 73.7898 }, { name: "Aurangabad", lat: 19.8762, lon: 75.3433 },
-  { name: "Nagpur", lat: 21.1458, lon: 79.0882 }, { name: "Ahmedabad", lat: 23.0225, lon: 72.5714 },
-  { name: "Surat", lat: 21.1702, lon: 72.8311 }, { name: "Vadodara", lat: 22.3072, lon: 73.1812 },
-  { name: "Rajkot", lat: 22.3039, lon: 70.8022 }, { name: "Goa", lat: 15.2993, lon: 74.1240 },
-  { name: "Panaji", lat: 15.4909, lon: 73.8278 },
+export const maxDuration = 60;
 
-  // South
-  { name: "Bangalore", lat: 12.9716, lon: 77.5946 }, { name: "Bengaluru", lat: 12.9716, lon: 77.5946 },
-  { name: "Hyderabad", lat: 17.3850, lon: 78.4867 }, { name: "Chennai", lat: 13.0827, lon: 80.2707 },
-  { name: "Coimbatore", lat: 11.0168, lon: 76.9558 }, { name: "Madurai", lat: 9.9252, lon: 78.1198 },
-  { name: "Kochi", lat: 9.9312, lon: 76.2673 }, { name: "Trivandrum", lat: 8.5241, lon: 76.9366 },
-  { name: "Mangalore", lat: 12.9141, lon: 74.8560 }, { name: "Mysore", lat: 12.2958, lon: 76.6394 },
-  { name: "Hubli", lat: 15.3647, lon: 75.1240 }, { name: "Visakhapatnam", lat: 17.6868, lon: 83.2185 },
-  { name: "Vijayawada", lat: 16.5062, lon: 80.6480 }, { name: "Tirupati", lat: 13.6288, lon: 79.4192 },
-
-  // Central & East
-  { name: "Kolkata", lat: 22.5726, lon: 88.3639 }, { name: "Howrah", lat: 22.5958, lon: 88.2636 },
-  { name: "Dhanbad", lat: 23.7957, lon: 86.4304 }, { name: "Bhopal", lat: 23.2599, lon: 77.4126 },
-  { name: "Indore", lat: 22.7196, lon: 75.8577 }, { name: "Jabalpur", lat: 23.1815, lon: 79.9864 },
-  { name: "Gwalior", lat: 26.2183, lon: 78.1828 }, { name: "Raipur", lat: 21.2514, lon: 81.6296 },
-  { name: "Srinagar", lat: 34.0837, lon: 74.7973 }, { name: "Jammu", lat: 32.7266, lon: 74.8570 },
-  { name: "Amritsar", lat: 31.6340, lon: 74.8723 }, { name: "Ludhiana", lat: 30.9010, lon: 75.8573 }
-];
-
-
-// ✅ UNIVERSAL 14-DAYS FRESHNESS CHECKER
-function isJobFresh(dateString: string | undefined): boolean {
-  if (!dateString) return true;
-  const jobDate = new Date(dateString);
-  const fourteenDaysAgo = new Date();
-  fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
-  return jobDate >= fourteenDaysAgo;
+// ==================== TYPES ====================
+interface CityCoord {
+  name: string;
+  lat: number;
+  lon: number;
 }
 
-// ✅ HELPER: Extract Actual Posted Salary (Handles USD to INR conversion)
-function extractJobSalary(title: string, description: string): { min: number | null, max: number | null } {
+interface NormalizedJob {
+  id: string;
+  title: string;
+  company: string;
+  location: string;
+  url: string;
+  description: string;
+  postedDate: string;
+  work_mode: string;
+  employment_type: string;
+  source: string;
+  salary_min: number | null;
+  salary_max: number | null;
+  distance: number | null;
+  matchPercentage?: number;
+  matchReason?: string;
+  matchingSkills?: string[];
+  _fullText?: string;
+}
+
+// ==================== CONSTANTS ====================
+const MAJOR_CITIES: CityCoord[] = [
+  { name: 'Delhi', lat: 28.6139, lon: 77.209 },
+  { name: 'New Delhi', lat: 28.6139, lon: 77.209 },
+  { name: 'Noida', lat: 28.5355, lon: 77.391 },
+  { name: 'Greater Noida', lat: 28.4744, lon: 77.504 },
+  { name: 'Gurgaon', lat: 28.4595, lon: 77.0266 },
+  { name: 'Gurugram', lat: 28.4595, lon: 77.0266 },
+  { name: 'Faridabad', lat: 28.4089, lon: 77.3178 },
+  { name: 'Ghaziabad', lat: 28.6692, lon: 77.4538 },
+  { name: 'Chandigarh', lat: 30.7333, lon: 76.7794 },
+  { name: 'Lucknow', lat: 26.8467, lon: 80.9462 },
+  { name: 'Kanpur', lat: 26.4499, lon: 80.3319 },
+  { name: 'Jaipur', lat: 26.9124, lon: 75.7873 },
+  { name: 'Jodhpur', lat: 26.2389, lon: 73.0243 },
+  { name: 'Udaipur', lat: 24.5854, lon: 73.7125 },
+  { name: 'Dehradun', lat: 30.3165, lon: 78.0322 },
+  { name: 'Meerut', lat: 28.9845, lon: 77.7064 },
+  { name: 'Agra', lat: 27.1767, lon: 78.0081 },
+  { name: 'Varanasi', lat: 25.3176, lon: 82.9739 },
+  { name: 'Patna', lat: 25.6093, lon: 85.1376 },
+  { name: 'Ranchi', lat: 23.3441, lon: 85.3096 },
+  { name: 'Guwahati', lat: 26.1445, lon: 91.7362 },
+  { name: 'Bhubaneswar', lat: 20.2961, lon: 85.8245 },
+  { name: 'Mumbai', lat: 19.076, lon: 72.8777 },
+  { name: 'Thane', lat: 19.2183, lon: 72.9781 },
+  { name: 'Navi Mumbai', lat: 19.033, lon: 73.0297 },
+  { name: 'Ulhasnagar', lat: 19.2215, lon: 73.1645 },
+  { name: 'Pune', lat: 18.5204, lon: 73.8567 },
+  { name: 'Nashik', lat: 19.9975, lon: 73.7898 },
+  { name: 'Nagpur', lat: 21.1458, lon: 79.0882 },
+  { name: 'Ahmedabad', lat: 23.0225, lon: 72.5714 },
+  { name: 'Surat', lat: 21.1702, lon: 72.8311 },
+  { name: 'Vadodara', lat: 22.3072, lon: 73.1812 },
+  { name: 'Goa', lat: 15.2993, lon: 74.124 },
+  { name: 'Bangalore', lat: 12.9716, lon: 77.5946 },
+  { name: 'Bengaluru', lat: 12.9716, lon: 77.5946 },
+  { name: 'Hyderabad', lat: 17.385, lon: 78.4867 },
+  { name: 'Chennai', lat: 13.0827, lon: 80.2707 },
+  { name: 'Coimbatore', lat: 11.0168, lon: 76.9558 },
+  { name: 'Kochi', lat: 9.9312, lon: 76.2673 },
+  { name: 'Trivandrum', lat: 8.5241, lon: 76.9366 },
+  { name: 'Mysore', lat: 12.2958, lon: 76.6394 },
+  { name: 'Visakhapatnam', lat: 17.6868, lon: 83.2185 },
+  { name: 'Kolkata', lat: 22.5726, lon: 88.3639 },
+  { name: 'Bhopal', lat: 23.2599, lon: 77.4126 },
+  { name: 'Indore', lat: 22.7196, lon: 75.8577 },
+  { name: 'Raipur', lat: 21.2514, lon: 81.6296 },
+  { name: 'Amritsar', lat: 31.634, lon: 74.8723 },
+  { name: 'Ludhiana', lat: 30.901, lon: 75.8573 },
+];
+
+const STOP_WORDS = new Set([
+  'the', 'and', 'is', 'in', 'to', 'of', 'a', 'for', 'with', 'on', 'as', 'by', 'this', 'that', 'it',
+  'from', 'or', 'an', 'be', 'are', 'was', 'were', 'been', 'have', 'has', 'had', 'do', 'does', 'did',
+  'will', 'would', 'could', 'should', 'may', 'might', 'can', 'must', 'at', 'not', 'but', 'if', 'so',
+  'professional', 'summary', 'experience', 'objective', 'profile', 'career', 'team', 'work', 'role',
+]);
+
+// ==================== UTILITIES ====================
+function stripHtml(html: string): string {
+  return (html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function safeTimestamp(dateStr?: string): number {
+  if (!dateStr) return Date.now();
+  const ts = new Date(dateStr).getTime();
+  return Number.isFinite(ts) ? ts : Date.now();
+}
+
+function isJobFresh(dateStr?: string, maxDays = 14): boolean {
+  if (!dateStr) return true;
+  const ts = new Date(dateStr).getTime();
+  if (!Number.isFinite(ts)) return true;
+  return Date.now() - ts <= maxDays * 24 * 60 * 60 * 1000;
+}
+
+async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 6000): Promise<Response | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    return res.ok ? res : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ==================== SALARY, MODE & DISTANCE HELPERS ====================
+function extractJobSalary(title: string, description: string): { min: number | null; max: number | null } {
   const text = `${title} ${description}`.toLowerCase();
-  
-  // Pattern 1: USD "$50k - $80k" or "$50,000 - $80,000" or "50k-80k USD"
-  const usdMatch = text.match(/\$?\s*([\d,]+(?:\.\d+)?)\s*(?:k)?\s*(?:-|to|–|—|and)\s*\$?\s*([\d,]+(?:\.\d+)?)\s*(?:k)?\s*(?:usd)?/i);
-  if (usdMatch) {
-    let min = parseFloat(usdMatch[1].replace(/,/g, ''));
-    let max = parseFloat(usdMatch[2].replace(/,/g, ''));
-    if (usdMatch[0].includes('k')) { min *= 1000; max *= 1000; }
-    // Convert USD to INR (1 USD ≈ 83 INR)
-    return { min: Math.round(min * 83), max: Math.round(max * 83) };
+
+  const usdExplicit = text.match(
+    /(?:\$\s*([\d,]+(?:\.\d+)?)\s*(k)?\s*(?:-|to|–|—)\s*\$?\s*([\d,]+(?:\.\d+)?)\s*(k)?)|(?:([\d,]+(?:\.\d+)?)\s*(k)?\s*(?:-|to|–|—)\s*([\d,]+(?:\.\d+)?)\s*(k)?\s*usd\b)/i
+  );
+  if (usdExplicit) {
+    const rawMin = usdExplicit[1] || usdExplicit[5];
+    const kMin = usdExplicit[2] || usdExplicit[6];
+    const rawMax = usdExplicit[3] || usdExplicit[7];
+    const kMax = usdExplicit[4] || usdExplicit[8];
+    let min = parseFloat(rawMin.replace(/,/g, ''));
+    let max = parseFloat(rawMax.replace(/,/g, ''));
+    if (kMin || kMax) {
+      if (min < 1000) min *= 1000;
+      if (max < 1000) max *= 1000;
+    }
+    if (min >= 10000 && max >= min && max <= 500000) {
+      return { min: Math.round(min * 83), max: Math.round(max * 83) };
+    }
   }
 
-  // Pattern 2: INR "5-7 LPA" or "5 to 7 Lakhs"
-  const lpaMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:-|to|–|—|and)\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs|lakh)/i);
+  const lpaMatch = text.match(/(\d+(?:\.\d+)?)\s*(?:-|to|–|—)\s*(\d+(?:\.\d+)?)\s*(?:lpa|lakhs?|lac)\b/i);
   if (lpaMatch) {
-    return { min: parseFloat(lpaMatch[1]) * 100000, max: parseFloat(lpaMatch[2]) * 100000 };
+    const min = parseFloat(lpaMatch[1]);
+    const max = parseFloat(lpaMatch[2]);
+    if (min >= 1 && max >= min && max <= 200) {
+      return { min: Math.round(min * 100000), max: Math.round(max * 100000) };
+    }
   }
 
-  // Pattern 3: INR "₹ 5,00,000 - 8,00,000" or "500000-800000"
-  const inrMatch = text.match(/₹?\s*([\d,]+(?:\.\d+)?)\s*(?:-|to|–|—)\s*₹?\s*([\d,]+(?:\.\d+)?)/i);
+  const inrMatch = text.match(/(?:₹|inr|rs\.?)\s*([\d,]+)\s*(?:-|to|–|—)\s*(?:₹|inr|rs\.?)?\s*([\d,]+)/i);
   if (inrMatch) {
     const min = parseFloat(inrMatch[1].replace(/,/g, ''));
     const max = parseFloat(inrMatch[2].replace(/,/g, ''));
-    if (min < 1000 && max < 1000) { return { min: min * 100000, max: max * 100000 }; } // Assume Lakhs
-    return { min, max };
+    if (min >= 100000 && max >= min && max <= 50000000) {
+      return { min, max };
+    }
   }
 
-  // If no salary found, return null (Frontend will show "Not specified")
   return { min: null, max: null };
 }
 
-// ✅ HELPER: Determine Work Mode (Remote/Hybrid/On-site)
 function getWorkMode(location: string, title: string, description: string): string {
   const text = `${location} ${title} ${description}`.toLowerCase();
-  if (text.includes('remote')) return 'Remote';
-  if (text.includes('hybrid')) return 'Hybrid';
+  if (/\bremote\b/.test(text)) return 'Remote';
+  if (/\bhybrid\b/.test(text)) return 'Hybrid';
   return 'On-site';
 }
 
-// ✅ HELPER: Normalize Employment Type
-function getEmploymentType(contractTime?: string, title?: string, description?: string): string {
-  if (contractTime) {
-    const ct = contractTime.toLowerCase();
-    if (ct.includes('full')) return 'Full-time';
-    if (ct.includes('part')) return 'Part-time';
-    if (ct.includes('contract') || ct.includes('temporary')) return 'Contract';
-    if (ct.includes('intern')) return 'Internship';
-  }
-  
-  // Fallback: Extract from title/description
+function getEmploymentType(contractTime?: string, title = '', description = ''): string {
+  const ct = (contractTime || '').toLowerCase();
+  if (ct.includes('full')) return 'Full-time';
+  if (ct.includes('part')) return 'Part-time';
+  if (ct.includes('contract') || ct.includes('temp')) return 'Contract';
+  if (ct.includes('intern')) return 'Internship';
+
   const text = `${title} ${description}`.toLowerCase();
-  if (text.includes('part-time') || text.includes('part time')) return 'Part-time';
-  if (text.includes('contract') || text.includes('temporary')) return 'Contract';
-  if (text.includes('intern')) return 'Internship';
-  return 'Full-time'; // Default
+  if (/\bpart[\s-]?time\b/.test(text)) return 'Part-time';
+  if (/\b(contract|freelance|temporary)\b/.test(text)) return 'Contract';
+  if (/\bintern(ship)?\b/.test(text)) return 'Internship';
+  return 'Full-time';
 }
 
-// ✅ HELPER: Format Posted Date
-function formatPostedDate(dateString: string | undefined): string {
-  if (!dateString) return 'Recently';
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffTime = Math.abs(now.getTime() - date.getTime());
-  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
-  if (diffDays === 0) return 'Posted today';
-  if (diffDays === 1) return 'Posted 1 day ago';
-  return `Posted ${diffDays} days ago`;
-}
-// ==================== ✅ DYNAMIC NLP EXTRACTION (NO HARDCODING) ====================
-function escapeRegExp(string: string): string {
-  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-function extractDynamicRole(text: string) {
+function getNearbyCities(lat: number, lon: number, radiusKm = 70): string[] {
+  return MAJOR_CITIES.filter((c) => calculateDistanceKm(lat, lon, c.lat, c.lon) <= radiusKm).map((c) => c.name);
+}
+
+function computeJobDistance(jobLocation: string, userCoords: { lat: number; lon: number } | null): number | null {
+  if (!userCoords || !jobLocation) return null;
+  const locLower = jobLocation.toLowerCase();
+  const matchedCity = MAJOR_CITIES.find((c) => locLower.includes(c.name.toLowerCase()));
+  if (!matchedCity) return null;
+  return calculateDistanceKm(userCoords.lat, userCoords.lon, matchedCity.lat, matchedCity.lon);
+}
+
+// ==================== CV NLP EXTRACTION ====================
+function extractCandidateFirstName(text: string): string {
+  const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  const head = emailMatch ? text.slice(0, emailMatch.index).trim() : text.slice(0, 40).trim();
+  const words = head.replace(/[^a-zA-Z\s]/g, ' ').trim().split(/\s+/);
+  const first = words[0];
+  if (first && first.length >= 2 && first.length <= 20 && !STOP_WORDS.has(first.toLowerCase())) {
+    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+  }
+  return '';
+}
+
+function extractDynamicRole(text: string): { primaryRole: string; secondaryRoles: string[] } {
   const rolePatterns = [
-    /(?:worked as|role of|position of|experience as|currently|formerly)\s+(?:a|an)?\s*([A-Z][a-zA-Z\s\-&]+?)(?:\s+at|\s+in|\s+with|,|\.|\n|$)/gi,
-    /([A-Z][a-zA-Z\s\-&]+?)\s+(?:Manager|Officer|Analyst|Director|Lead|Specialist|Engineer|Consultant|Coordinator|Administrator|Executive|Head|VP|President|Associate)\b/gi
+    /(?:worked as|role of|position of|experience as|currently|formerly|designation\s*:)\s+(?:a|an)?\s*([A-Z][a-zA-Z\s\-&/]{2,45}?)(?:\s+at|\s+in|\s+with|,|\.|\||\n|$)/gi,
+    /\b([A-Z][a-zA-Z\s\-&/]{2,40}?\s+(?:Manager|Officer|Analyst|Director|Lead|Specialist|Engineer|Developer|Consultant|Coordinator|Administrator|Executive|Head|Associate|Architect|Accountant|Auditor|Recruiter|Designer|Counsel|Lawyer|Controller|Strategist|Planner|Buyer|Underwriter|Actuary|Owner|Researcher|Writer|Editor|Trainer|Counselor|Representative|Producer|Marketer|Secretary|Advisor|Scientist|Sourcer|Generalist|Partner))\b/g,
   ];
 
-  let foundRoles: string[] = [];
+  const found: string[] = [];
   for (const pattern of rolePatterns) {
-    const matches = text.match(pattern);
-    if (matches) {
-      foundRoles = foundRoles.concat(matches.map(m => m.trim()));
+    let m: RegExpExecArray | null;
+    while ((m = pattern.exec(text)) !== null) {
+      const cleaned = m[1].replace(/\s+/g, ' ').trim();
+      if (cleaned.length >= 4 && cleaned.length <= 50) found.push(cleaned);
     }
   }
 
-  const uniqueRoles = [...new Set(foundRoles)].slice(0, 3);
-  const primaryRole = uniqueRoles[0] 
-    ? uniqueRoles[0].replace(/^(worked as|role of|position of|experience as|currently|formerly)\s+(?:a|an)?\s*/i, '').trim() 
-    : "Professional";
-
+  const unique = [...new Set(found)].slice(0, 5);
   return {
-    primaryRole,
-    secondaryRoles: uniqueRoles.slice(1)
+    primaryRole: unique[0] || 'Professional',
+    secondaryRoles: unique.slice(1),
   };
 }
 
-// ✅ GOD-LEVEL: Smart Job Title Cleaner (Extracts Core Title Only)
-function cleanJobTitle(rawRole: string): string {
-  if (!rawRole) return "Professional";
-  
-  let cleaned = rawRole
-    .replace(/professional summary|objective|profile|summary|career objective|experience|professional/gi, '')
-    .replace(/dynamic and results-driven|highly motivated|detail-oriented/gi, '')
-    .trim();
-
-  const words = cleaned.split(/\s+/).filter((w: string) => w.length > 2);
-  
-  // ✅ Added 'reporting' to generic words because it's usually a duty, not the core title
-  const genericWords = ['the', 'and', 'for', 'with', 'this', 'that', 'work', 'working', 'role', 'reporting']; 
-  
-  const meaningfulWords = words.filter((w: string) => !genericWords.includes(w.toLowerCase()));
-  
-  // ✅ Take the last 2 words, which are usually the actual job title (e.g., "Finance Executive")
-  return meaningfulWords.slice(-2).join(' ') || "Finance Professional";
+function detectDynamicIndustry(domain: string): string[] {
+  const map: Record<string, string[]> = {
+    software_frontend_mobile: ['Frontend & Mobile Engineering'],
+    software_backend_systems: ['Software & Systems Engineering'],
+    data_analytics_bi: ['Data Analytics & Business Intelligence'],
+    ai_ml_data_science: ['Artificial Intelligence & Data Science'],
+    cloud_devops_infra: ['Cloud Infrastructure & DevOps'],
+    cybersecurity_grc: ['Cybersecurity & GRC'],
+    qa_automation_testing: ['Software Quality & Test Automation'],
+    erp_enterprise_apps: ['Enterprise Apps & ERP Consulting'],
+    product_program_mgmt: ['Product & Program Management'],
+    design_creative_ux: ['UI/UX Design & Creative'],
+    accounting_audit_tax: ['Accounting, Audit & Taxation'],
+    payroll_comp_benefits: ['Global Payroll & Compensation'],
+    corporate_finance_ib_fpna: ['Corporate Finance, FP&A & Investment Banking'],
+    banking_insurance_fintech: ['Banking, Insurance & FinTech'],
+    legal_corporate_governance: ['Corporate Legal & Governance'],
+    hr_talent_people: ['Human Resources & Talent Acquisition'],
+    b2b_enterprise_sales: ['B2B & Enterprise Sales'],
+    customer_success_account_mgmt: ['Customer Success & Account Management'],
+    digital_growth_marketing: ['Digital & Performance Marketing'],
+    brand_content_pr_comms: ['Content, Brand & Corporate Communications'],
+    strategy_management_consulting: ['Strategy & Management Consulting'],
+    supply_chain_procurement_ops: ['Supply Chain, Procurement & Operations'],
+    customer_support_bpo_kpo: ['Customer Experience & BPO/KPO'],
+    core_engineering_pharma_edu: ['Core Engineering, Healthcare & Education'],
+  };
+  return map[domain] || ['General Corporate'];
 }
-
-// ✅ GOD-LEVEL: Skill Synonym Mapping for Semantic Matching
-const SKILL_SYNONYMS: Record<string, string> = {
-  'js': 'javascript', 'reactjs': 'react', 'node': 'nodejs', 'ml': 'machine learning',
-  'ai': 'artificial intelligence', 'aws': 'amazon web services', 'ts': 'typescript',
-  'sql': 'database', 'mongo': 'mongodb', 'excel': 'microsoft excel', 'ppt': 'powerpoint'
-};
-
-function extractDynamicSkills(text: string): string[] {
-  const tokenizer = new natural.WordTokenizer();
-  const tokens = tokenizer.tokenize(text.toLowerCase());
-  
-  const stopWords = new Set([
-    'the','and','is','in','to','of','a','for','with','on','as','by','this','that','it','from','or','an',
-    'be','are','was','were','been','have','has','had','do','does','did','will','would','could','should',
-    'may','might','can','must','i','me','my','we','our','you','your','he','she','they','them','their',
-    'at','not','but','if','so','because','until','while','about','against','between','into','through',
-    'during','before','after','above','below','up','down','out','off','over','under','again','further',
-    'then','once','here','there','when','where','why','how','all','any','both','each','few','more',
-    'most','other','some','such','no','nor','only','own','same','than','too','very','just','also','now',
-    'professional', 'summary', 'experience', 'objective', 'profile', 'career', 'team', 'work', 'role'
-  ]);
-
-  const freq: Record<string, number> = {};
-  tokens.forEach(token => {
-    const cleanToken = token.replace(/[^a-z0-9.+#]/g, ''); // Allow #, +, . for C#, .NET, etc.
-    if (cleanToken.length > 2 && !stopWords.has(cleanToken)) {
-      const standardSkill = SKILL_SYNONYMS[cleanToken] || cleanToken;
-      freq[standardSkill] = (freq[standardSkill] || 0) + 1;
-    }
-  });
-
-  return Object.entries(freq)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 15)
-    .map(entry => entry[0]);
-}
-
-function detectDynamicIndustry(skills: string[]): string[] {
-  const industries: string[] = [];
-  const skillString = skills.join(' ').toLowerCase();
-  
-  if (skillString.match(/compliance|regulatory|audit|risk|gdpr|sox|legal/)) industries.push('Regulatory & Compliance');
-  if (skillString.match(/banking|finance|fintech|investment|trading/)) industries.push('Finance & Banking');
-  if (skillString.match(/software|code|developer|engineer|react|python/)) industries.push('Technology & Software');
-  if (skillString.match(/healthcare|medical|hospital|patient|clinical/)) industries.push('Healthcare');
-  if (skillString.match(/marketing|sales|seo|growth|brand/)) industries.push('Marketing & Sales');
-  if (skillString.match(/supply|logistics|warehouse|manufacturing/)) industries.push('Supply Chain & Manufacturing');
-  
-  return industries.length > 0 ? industries : ['General'];
-}
-
-// ==================== HELPER: DEEP RESUME PARSING & INTELLIGENCE ====================
 
 function calculateExperienceTimeline(text: string) {
-  const dateRegex = /(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s\-\/]+(?:20\d{2}|19\d{2})\s*(?:-|to|–|—)\s*(?:Present|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s\-\/]+(?:20\d{2}|19\d{2})|(?:20\d{2}|19\d{2})\s*(?:-|to|–|—)\s*(?:20\d{2}|19\d{2}|Present)/gi;
-  const matches = text.match(dateRegex) || [];
-  
+  const currentYear = new Date().getFullYear();
+  // Exclude Academic Projects dates when calculating work experience
+  const withoutProjects = text.replace(
+    /\n\s*(?:ACADEMIC PROJECTS?|PROJECTS?)\s*\n[\s\S]*?(?=\n\s*(?:EDUCATION|CERTIFICATIONS?|SKILLS|EXPERIENCE|LANGUAGES)\s*\n|$)/gi,
+    '\n'
+  );
+
+  const dateRangeRegex =
+    /(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s\-/]+)?(19\d{2}|20\d{2})\s*(?:-|to|–|—)\s*(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\s\-/]+)?(19\d{2}|20\d{2}|Present|Till\s*date|Current)/gi;
+
   let totalMonths = 0;
-  let hasLeadership = false;
-  let hasManagement = false;
-  let progressionScore = 0;
+  let roleCount = 0;
+  let m: RegExpExecArray | null;
 
-  matches.forEach((match, index) => {
-    const years = match.match(/(20\d{2}|19\d{2})/g);
-    if (years && years.length >= 2) {
-      const start = parseInt(years[0]);
-      const end = years[1].toLowerCase() === 'present' ? new Date().getFullYear() : parseInt(years[1]);
-      totalMonths += (end - start) * 12;
-      if (index > 0) progressionScore += 10;
-    }
-  });
-
-  if (totalMonths === 0) {
-    const yearMatches = text.match(/(\d+)\s*\+?\s*years?/i);
-    if (yearMatches) {
-      totalMonths = parseInt(yearMatches[1]) * 12;
+  while ((m = dateRangeRegex.exec(withoutProjects)) !== null) {
+    const startYear = parseInt(m[1], 10);
+    const endRaw = m[2].toLowerCase();
+    const endYear = /present|till|current/.test(endRaw) ? currentYear : parseInt(m[2], 10);
+    if (endYear >= startYear && endYear - startYear <= 40) {
+      totalMonths += (endYear - startYear) * 12;
+      roleCount++;
     }
   }
 
-  const lowerText = text.toLowerCase();
-  if (lowerText.includes('led') || lowerText.includes('head') || lowerText.includes('director')) hasLeadership = true;
-  if (lowerText.includes('managed') || lowerText.includes('supervised') || lowerText.includes('team of')) hasManagement = true;
+  const explicitMatch = withoutProjects.match(/(\d+(?:\.\d+)?)\s*\+?\s*years?\s*(?:of\s+)?(?:experience|exp)?/i);
+  const explicitYears = explicitMatch ? Math.round(parseFloat(explicitMatch[1])) : 0;
+  const totalYears = Math.max(Math.round(totalMonths / 12), explicitYears);
 
-  const totalYears = Math.round(totalMonths / 12);
-  
-  let progressionType = "Stable";
-  if (progressionScore > 20) progressionType = "High Growth";
-  else if (progressionScore > 0) progressionType = "Steady Growth";
+  const lower = text.toLowerCase();
+  const leadershipExperience = /\b(led|head of|director|vp|vice president|spearheaded|cfo|cto|cmo|coo)\b/.test(lower);
+  const managementExperience = /\b(managed|supervised|team of|mentored)\b/.test(lower);
+  const progressionScore = Math.min(roleCount * 15, 100);
+  const careerProgression = progressionScore >= 45 ? 'High Growth' : progressionScore >= 15 ? 'Steady Growth' : 'Stable';
 
   return {
     totalExperienceYears: totalYears,
     relevantExperienceYears: totalYears,
-    leadershipExperience: hasLeadership,
-    managementExperience: hasManagement,
-    careerProgression: progressionType,
-    progressionScore: Math.min(progressionScore, 100)
+    leadershipExperience,
+    managementExperience,
+    careerProgression,
+    progressionScore,
   };
 }
 
-function calculateAdvancedATSScore(text: string, skills: string[], experienceData: any) {
-  const lowerText = text.toLowerCase();
+function calculateAdvancedATSScore(text: string, skills: string[]) {
+  const lower = text.toLowerCase();
   let score = 0;
-  let explanations: string[] = [];
+  const explanations: string[] = [];
 
   const headings = ['summary', 'experience', 'education', 'skills', 'projects'];
-  const foundHeadings = headings.filter(h => lowerText.includes(h)).length;
+  const foundHeadings = headings.filter((h) => lower.includes(h)).length;
   score += (foundHeadings / headings.length) * 20;
-  if (foundHeadings >= 4) explanations.push("Excellent resume structure");
+  if (foundHeadings >= 4) explanations.push('Strong resume section structure');
 
-  const hasMetrics = (text.match(/\d+%|\$\d+|\d+\s*(years|months|people|team)/gi) || []).length;
-  score += Math.min((hasMetrics / 3) * 30, 30);
-  if (hasMetrics >= 3) explanations.push("Strong use of quantifiable achievements");
+  const metricsCount = (text.match(/\d+%|\$\d+|₹\d+|\d+\+?\s*(?:years|months|clients|team|respondents|hours)/gi) || []).length;
+  score += Math.min((metricsCount / 3) * 30, 30);
+  if (metricsCount >= 2) explanations.push('Quantifiable achievements detected');
 
   score += Math.min((skills.length / 8) * 25, 25);
-  if (skills.length >= 5) explanations.push("Comprehensive skill set detected");
+  if (skills.length >= 6) explanations.push('Comprehensive industry skill set');
 
-  const actionVerbs = ['developed', 'led', 'managed', 'created', 'optimized', 'designed', 'implemented'];
-  const verbCount = actionVerbs.filter(v => lowerText.includes(v)).length;
-  score += (verbCount / actionVerbs.length) * 15;
-  if (verbCount >= 3) explanations.push("Strong action-oriented language");
+  const verbs = ['developed', 'led', 'managed', 'processed', 'resolved', 'optimized', 'implemented', 'audited', 'handled', 'designed', 'collected'];
+  const verbCount = verbs.filter((v) => lower.includes(v)).length;
+  score += (verbCount / verbs.length) * 15;
+  if (verbCount >= 3) explanations.push('Strong action-oriented language');
 
-  if (lowerText.includes('bachelor') || lowerText.includes('master') || lowerText.includes('degree')) {
+  if (/\b(bachelor|master|b\.?tech|b\.?c\.?a|m\.?b\.?a|m\.?m\.?s|b\.?com|c\.?a|l\.?l\.?b|degree|university)\b/i.test(lower)) {
     score += 10;
-    explanations.push("Education clearly stated");
+    explanations.push('Education clearly stated');
   }
 
-  return { score: Math.round(score), explanations };
+  return { score: Math.min(100, Math.round(score)), explanations };
 }
 
-function estimateAdvancedSalary(role: string, experienceData: any, seniority: string, industries: string[], skills: string[]) {
-  let baseSalary = 300000;
+function estimateAdvancedSalary(
+  role: string,
+  experienceData: ReturnType<typeof calculateExperienceTimeline>,
+  seniority: string,
+  coreSkillCount: number
+) {
   const years = experienceData.totalExperienceYears;
+  let baseSalary = 300000;
 
-  if (years === 0) baseSalary = 250000;
-  else if (years <= 2) baseSalary = 350000 + (years * 100000);
-  else if (years <= 5) baseSalary = 550000 + ((years - 2) * 150000);
-  else if (years <= 8) baseSalary = 1000000 + ((years - 5) * 200000);
-  else baseSalary = 1600000 + ((years - 8) * 250000);
+  if (years === 0) baseSalary = 320000;
+  else if (years <= 2) baseSalary = 420000 + years * 100000;
+  else if (years <= 5) baseSalary = 600000 + (years - 2) * 160000;
+  else if (years <= 8) baseSalary = 1100000 + (years - 5) * 220000;
+  else baseSalary = 1750000 + (years - 8) * 250000;
 
-  if (seniority === 'Manager' || seniority === 'Director' || seniority === 'VP') baseSalary += 500000;
-  if (role.toLowerCase().includes('software') || role.toLowerCase().includes('data') || role.toLowerCase().includes('devops')) baseSalary += 250000;
-  if (experienceData.leadershipExperience || experienceData.managementExperience) baseSalary += 200000;
+  if (['Manager', 'Director', 'VP'].includes(seniority)) baseSalary += 450000;
+  if (/software|data|devops|cloud|architect|ai|product|investment|chartered/i.test(role)) baseSalary += 250000;
+  if (experienceData.leadershipExperience || experienceData.managementExperience) baseSalary += 180000;
+  baseSalary += Math.min(coreSkillCount, 8) * 45000;
 
-  const highPaySkills = ['machine learning', 'ai', 'aws', 'kubernetes', 'react', 'python', 'blockchain', 'sap', 'salesforce', 'compliance', 'audit'];
-  const foundHighPay = skills.filter(s => highPaySkills.includes(s)).length;
-  baseSalary += foundHighPay * 60000;
-
-  const min = Math.round((baseSalary * 0.9) / 100000);
-  const max = Math.round((baseSalary * 1.1) / 100000);
+  const min = Math.max(3, Math.round((baseSalary * 0.9) / 100000));
+  const max = Math.max(min + 2, Math.round((baseSalary * 1.15) / 100000));
 
   return {
-    min, max, currency: "LPA", confidence: "High",
-    reasoning: `Based on ${years} years as ${role} (${seniority}) with ${foundHighPay} high-demand skills.`,
-    marketTrend: "Stable", comparableProfiles: [],
-    factors: { strengths: "Accurate role and experience mapping", weaknesses: "", marketPosition: "Competitive" }
+    min,
+    max,
+    currency: 'LPA',
+    confidence: 'High',
+    reasoning: `Based on ${years}+ years as ${role} (${seniority}) with ${coreSkillCount} verified domain skills.`,
+    marketTrend: 'Growing',
+    comparableProfiles: [],
+    factors: { strengths: 'Verified role & skill alignment', weaknesses: '', marketPosition: 'Competitive' },
   };
 }
 
-// ==================== HELPER: GOD-LEVEL WEIGHTED MATCHING ====================
-function calculateWeightedJobMatch(
-  cvText: string, 
-  jobTitle: string, 
-  jobDescription: string, 
-  candidateData: any
-): { score: number; reason: string; matchedSkills: string[] } {
-  const cleanJob = `${jobTitle} ${jobDescription}`.toLowerCase().replace(/[^\w\s.+#]/g, ' ');
-  let totalScore = 0;
-  const matchedSkillsList: string[] = [];
-
-  // 1. Role Match (30%)
-  let roleScore = 0;
-  const jobTitleLower = jobTitle.toLowerCase();
-  const roleWords = candidateData.primaryRole.toLowerCase().split(/\s+/).filter((w: string) => w.length > 3 && !['professional', 'experience', 'summary', 'objective'].includes(w));
-  
-  if (roleWords.length > 0) {
-    const matchedRoleWords = roleWords.filter((w: string) => jobTitleLower.includes(w));
-    if (matchedRoleWords.length >= 2) roleScore = 30;
-    else if (matchedRoleWords.length === 1) roleScore = 15;
+function buildNegotiationTip(role: string, skills: string[], salaryMax: number): string {
+  const topTwo = skills.slice(0, 2).join(' and ');
+  if (topTwo) {
+    return `Anchor your expected CTC around ₹${salaryMax} LPA by highlighting your hands-on impact in ${topTwo}.`;
   }
-  totalScore += roleScore;
-
-  // 2. Weighted Skill Match (50%) - Core skills get more weight
-  let skillScore = 0;
-  const coreSkills = ['python', 'java', 'javascript', 'react', 'nodejs', 'sql', 'aws', 'excel', 'powerbi', 'machine learning'];
-  
-  candidateData.skills.forEach((skill: string) => {
-    const escapedSkill = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (new RegExp(`\\b${escapedSkill}\\b`, 'i').test(cleanJob)) {
-      matchedSkillsList.push(skill);
-      skillScore += coreSkills.includes(skill) ? 4 : 2; // Core skills = 4 pts, others = 2 pts
-    }
-  });
-  totalScore += Math.min(skillScore, 50);
-
-  // 3. Experience Match (20%)
-  let expScore = 0;
-  const expMatch = jobDescription.match(/(\d+)\+?\s*years?/i);
-  if (expMatch) {
-    const requiredYears = parseInt(expMatch[1]);
-    if (candidateData.totalExperienceYears >= requiredYears) expScore = 20;
-    else if (candidateData.totalExperienceYears >= requiredYears - 1) expScore = 10;
-  } else {
-    expScore = 15;
-  }
-  totalScore += expScore;
-
-  // ✅ Generate 1-Line "Why this matched" Reason
-  let reason = "General profile match.";
-  if (matchedSkillsList.length >= 2) {
-    reason = `Strong match: Requires ${matchedSkillsList.slice(0, 2).join(' & ')}, which you have.`;
-  } else if (roleScore >= 15) {
-    reason = `Title aligns well with your ${candidateData.primaryRole} background.`;
-  }
-
-  return { 
-    score: Math.min(Math.round(totalScore), 100), 
-    reason, 
-    matchedSkills: matchedSkillsList.slice(0, 5) 
-  };
+  return `Anchor your expected CTC near ₹${salaryMax} LPA and emphasize measurable outcomes from your ${role} experience.`;
 }
 
-// 🚨 GOD-LEVEL: Strict India Eligibility Checker for International Remote Jobs
-function isIndiaEligibleForRemoteJob(job: any): boolean {
-  const text = `${job.title} ${job.location} ${job.description}`.toLowerCase();
-  
-  // 🚫 STRICT BLOCKLIST: Agar ye shabd hain, toh Indian eligible NAHI hai
-  const blocklist = ['us only', 'united states only', 'north america only', 'pst', 'est', 'cst', 'mst', 'us citizen', 'green card', 'w2', 'us work authorization', 'must be located in us', 'must reside in us'];
-  if (blocklist.some(block => text.includes(block))) {
+/**
+ * Strict India eligibility check:
+ * 1. Rejects any job whose location/title explicitly locks it to a non-Indian country (e.g. "Remote - Mexico", "Remote - US").
+ * 2. Requires explicit India/APAC/Global/Anywhere eligibility.
+ */
+function isIndiaEligibleForRemoteJob(job: NormalizedJob): boolean {
+  const locTitle = `${job.location} ${job.title}`.toLowerCase();
+  const fullBlob = `${locTitle} ${job._fullText || job.description}`.toLowerCase();
+
+  // 1. Hard location-field country lock check (catches "Remote - Mexico", "Remote - UK", "Remote - Germany", etc.)
+  const foreignLocationLock = /\b(usa|u\.s\.|united states|mexico|canada|brazil|argentina|colombia|chile|latam|uk|united kingdom|england|london|ireland|germany|berlin|france|paris|spain|madrid|netherlands|amsterdam|poland|romania|ukraine|portugal|italy|sweden|europe|emea|australia|new zealand|singapore|japan|korea|north america|south america|americas)\b/i;
+  if (foreignLocationLock.test(locTitle)) {
     return false;
   }
 
-  // ✅ STRICT ALLOWLIST: Inme se kam se kam EK shabd hona zaroori hai tabhi Indian eligible hai
-  const indiaAllowlist = ['india', 'ist', 'asia', 'apac', 'global', 'worldwide', 'anywhere', 'remote (global)', 'utc+', 'gmt+5', 'gmt+5:30'];
-  return indiaAllowlist.some(allow => text.includes(allow));
-}
-
-// ==================== HELPER: DISTANCE CALCULATION ====================
-function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
-
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat/2)**2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2)**2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-}
-
-async function getNearbyCities(lat: number, lon: number, radiusKm: number = 70): Promise<string[]> {
-  const nearbyCities: string[] = [];
-  for (const city of MAJOR_CITIES) {
-    const distance = calculateDistance(lat, lon, city.lat, city.lon);
-    if (distance <= radiusKm) nearbyCities.push(city.name);
+  // 2. Description restriction blocklist
+  const descBlocklist = [
+    'us only', 'united states only', 'north america only', 'us citizen', 'green card',
+    'w2', 'us work authorization', 'must be located in us', 'must reside in us',
+    'eu only', 'uk only', 'canada only', 'latam only', 'emea only',
+  ];
+  if (descBlocklist.some((b) => fullBlob.includes(b))) {
+    return false;
   }
-  return nearbyCities;
+
+  // 3. Explicit allowlist
+  const allowlist = ['india', 'ist', 'asia', 'apac', 'global', 'worldwide', 'anywhere', 'remote (global)', 'utc+5'];
+  return allowlist.some((a) => fullBlob.includes(a));
 }
 
-// ==================== ✅ BULLETPROOF JOB FETCHERS ====================
-async function fetchFromGreenhouse(searchTerms: string[]): Promise<any[]> {
-  // ✅ ALL companies — individual timeouts prevent one failure from blocking others
-  const verified = ['airbnb', 'coinbase', 'notion', 'figma', 'canva', 'doordash', 'robinhood', 'twitch', 'discord', 'shopify', 'github', 'gitlab', 'stripe', 'dropbox', 'asana', 'zendesk', 'hubspot', 'square', 'block', 'uber', 'lyft', 'spotify', 'slack', 'zoom', 'atlassian'];
-   const terms = searchTerms.slice(0, 3).map(t => t.toLowerCase());
-  // ✅ Promise.allSettled: ek company fail hui toh baaki continue karenge
-  const settled = await Promise.allSettled(verified.map(async (company) => {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000); // Individual 8s timeout
-    try {
-      const res = await fetch(`https://boards-api.greenhouse.io/v1/boards/${company}/jobs?content=true`, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const data = await res.json();
-        return (data.jobs || [])
-          .filter((job: any) => {
-            const isMatch = terms.some(term => (job.title + ' ' + job.content).toLowerCase().includes(term));
-            const isFresh = isJobFresh(job.updated_at); // ✅ 7 DAYS FRESHNESS CHECK
-            return isMatch && isFresh;
-          })
-          .slice(0, 5) // ✅ Increased to 5 kyunki ab purani jobs filter ho jayengi
-          .map((job: any) => {
-            const extracted = extractJobSalary(job.title || '', job.content || '');
+// ==================== JOB FETCHERS ====================
+async function fetchFromAdzuna(searchTerms: string[], locations: string[]): Promise<NormalizedJob[]> {
+  const appId = process.env.ADZUNA_APP_ID;
+  const apiKey = process.env.ADZUNA_API_KEY;
+  if (!appId || !apiKey) return [];
+
+  const targetLocations = locations.filter((l) => l.toLowerCase() !== 'remote').slice(0, 2);
+  if (targetLocations.length === 0) targetLocations.push('India');
+
+  const tasks: Promise<NormalizedJob[]>[] = [];
+  for (const loc of targetLocations) {
+    // Run up to 4 role/domain queries per location so Indian non-tech & tech roles both return rich local results
+    for (const term of searchTerms.slice(0, 4)) {
+      const url = `https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=${appId}&app_key=${apiKey}&results_per_page=25&what=${encodeURIComponent(term)}&where=${encodeURIComponent(loc)}&max_days_old=14&content-type=application/json`;
+      tasks.push(
+        (async () => {
+          const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 10000);
+          if (!res) return [];
+          const data = await res.json();
+          return (data.results || []).map((job: any): NormalizedJob => {
+            const desc = stripHtml(job.description || '');
             return {
-              id: `gh-${company}-${job.id}`, title: job.title, company: company.charAt(0).toUpperCase() + company.slice(1),
-              location: job.location?.name || 'Remote', url: job.absolute_url, 
-              fullDescription: (job.content || '').replace(/<[^>]*>/g, ''),
-              description: (job.content || '').replace(/<[^>]*>/g, '').substring(0, 500),
-              postedDate: job.updated_at || new Date().toISOString(),
-              contract_time: 'full_time', // Greenhouse doesn't always provide this
-              work_mode: getWorkMode(job.location?.name || '', job.title || '', job.content || ''),
-              employment_type: getEmploymentType(undefined, job.title, job.content),
-              source: 'Greenhouse',
-              salary_min: extracted.min,
-              salary_max: extracted.max
+              id: `adzuna-${job.id}`,
+              title: job.title || 'Unknown Role',
+              company: job.company?.display_name || 'Unknown Company',
+              location: job.location?.display_name || loc,
+              url: job.redirect_url || '#',
+              description: desc.slice(0, 500),
+              _fullText: desc,
+              postedDate: job.created || new Date().toISOString(),
+              work_mode: getWorkMode(job.location?.display_name || '', job.title || '', desc),
+              employment_type: getEmploymentType(job.contract_time, job.title, desc),
+              source: 'Adzuna',
+              salary_min: job.salary_min || null,
+              salary_max: job.salary_max || null,
+              distance: null,
             };
           });
-      }
-    } catch { return []; }
-    return [];
-  }));
-  // ✅ Extract only fulfilled results
-  return settled
-    .filter((r): r is PromiseFulfilledResult<any[]> => r.status === 'fulfilled')
-    .flatMap(r => r.value);
-}
-
-async function fetchFromLever(searchTerms: string[]): Promise<any[]> {
-  const verified = ['uber', 'coinbase', 'robinhood', 'notion', 'airbnb', 'lyft', 'twitch', 'discord', 'shopify', 'grammarly', 'coursera', 'asana', 'reddit', 'figma', 'dropbox', 'instacart', 'twitter', 'pinterest', 'yelp'];
-  const terms = searchTerms.slice(0, 3).map(t => t.toLowerCase());
-  const settled = await Promise.allSettled(verified.map(async (company) => {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
-    try {
-      const res = await fetch(`https://api.lever.co/v0/postings/${company}?mode=json`, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const data = await res.json();
-        return (Array.isArray(data) ? data : [])
-          .filter((job: any) => {
-            const isMatch = terms.some(term => (job.text + ' ' + job.description).toLowerCase().includes(term));
-            const isFresh = isJobFresh(job.created_at || job.updated_at); // ✅ 7 DAYS FRESHNESS CHECK
-            return isMatch && isFresh;
-          })
-          .slice(0, 5)
-          .map((job: any) => {
-            const extracted = extractJobSalary(job.text || '', job.description || '');
-            return {
-              id: `lever-${company}-${job.id}`, title: job.text, company: company.charAt(0).toUpperCase() + company.slice(1),
-              location: job.categories?.location || 'Remote', url: job.hostedUrl, 
-              fullDescription: (job.description || '').replace(/<[^>]*>/g, ''),
-              description: (job.description || '').replace(/<[^>]*>/g, '').substring(0, 500),
-              postedDate: job.created_at || job.updated_at || new Date().toISOString(),
-              contract_time: job.categories?.employment_type || 'full_time',
-              work_mode: getWorkMode(job.categories?.location || '', job.text || '', job.description || ''),
-              employment_type: getEmploymentType(job.categories?.employment_type, job.text, job.description),
-              source: 'Lever',
-              salary_min: extracted.min,
-              salary_max: extracted.max
-            };
-          });
-      }
-    } catch { return []; }
-    return [];
-  }));
-  return settled.filter((r): r is PromiseFulfilledResult<any[]> => r.status === 'fulfilled').flatMap(r => r.value);
-}
-
-async function fetchFromAshby(searchTerms: string[]): Promise<any[]> {
-  const verified = ['rippling', 'deel', 'loom', 'vercel', 'linear', 'ramp', 'mercury', 'brex', 'plaid', 'webflow', 'framer', 'retool', 'notion', 'figma', 'canva', 'doordash', 'robinhood', 'shopify', 'github', 'discord', 'twitch', 'roblox', 'unity'];
-  const terms = searchTerms.slice(0, 3).map(t => t.toLowerCase());
-  const settled = await Promise.allSettled(verified.map(async (company) => {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-    try {
-      const res = await fetch(`https://api.ashbyhq.com/posting-api/job-board/${company}`, { signal: controller.signal });
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const data = await res.json();
-        return (data.jobPostings || [])
-          .filter((job: any) => {
-            const isMatch = terms.some(term => (job.title + ' ' + job.description).toLowerCase().includes(term));
-            const isFresh = isJobFresh(job.publishedDate);
-            return isMatch && isFresh;
-          })
-          .slice(0, 5)
-          .map((job: any) => {
-            const extracted = extractJobSalary(job.title || '', job.description || '');
-            return {
-              id: `ashby-${company}-${job.id}`, title: job.title, company: company.charAt(0).toUpperCase() + company.slice(1),
-              location: job.locationName || 'Remote', url: job.applicationUrl || job.url || '#', 
-              fullDescription: (job.description || '').replace(/<[^>]*>/g, ''),
-              description: (job.description || '').replace(/<[^>]*>/g, '').substring(0, 500),
-              postedDate: job.publishedDate || new Date().toISOString(),
-              contract_time: 'full_time',
-              work_mode: getWorkMode(job.locationName || '', job.title || '', job.description || ''),
-              employment_type: getEmploymentType(undefined, job.title, job.description),
-              source: 'Ashby',
-              salary_min: extracted.min,
-              salary_max: extracted.max
-            };
-          });
-      }
-    } catch { return []; }
-    return [];
-  }));
-  return settled.filter((r): r is PromiseFulfilledResult<any[]> => r.status === 'fulfilled').flatMap(r => r.value);
-}
-
-// ✅ NEW: Reliable RSS feeds (100% Native, NO rss-parser, NO warnings, NO hangs)
-async function fetchFromRSS(searchTerms: string[], location: string): Promise<any[]> {
-  try {
-    const reliableFeeds = [
-      'https://remotive.com/remote-software-developer-jobs/feed',
-      'https://remotive.com/remote-data-jobs/feed',
-      'https://weworkremotely.com/remote-jobs.rss',
-      'https://remoteok.com/remote-jobs.rss',
-      'https://himalayas.app/rss/all'
-    ];
-
-    const validTerms = searchTerms.filter(t => !['professional', 'summary', 'experience'].includes(t.toLowerCase()));
-    const dynamicFeeds = validTerms.slice(0, 2).map(term => `https://remotive.com/remote-${encodeURIComponent(term)}-jobs/feed`);
-    const allFeeds = [...reliableFeeds, ...dynamicFeeds];
-
-    const results = await Promise.allSettled(allFeeds.map(async (feedUrl) => {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000);
-        const res = await fetch(feedUrl, { 
-          signal: controller.signal,
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
-        });
-        clearTimeout(timeoutId);
-        
-        if (!res.ok) return [];
-        const text = await res.text();
-        
-        const items = [];
-        const itemBlocks = text.match(/<item[\s\S]*?>[\s\S]*?<\/item>/gi) || [];
-        
-        for (let i = 0; i < Math.min(itemBlocks.length, 15); i++) {
-          const block = itemBlocks[i];
-          const titleMatch = block.match(/<title>([\s\S]*?)<\/title>/i);
-          const linkMatch = block.match(/<link>([\s\S]*?)<\/link>/i);
-          const descMatch = block.match(/<description>([\s\S]*?)<\/description>/i);
-          const pubDateMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
-          
-          const title = titleMatch ? titleMatch[1].replace(/<!\[CDATA\[(.*?)\]\]>/gi, '$1').trim() : 'Unknown';
-          const link = linkMatch ? linkMatch[1].trim() : '#';
-          const desc = descMatch ? descMatch[1].replace(/<[^>]*>/g, '').replace(/<!\[CDATA\[(.*?)\]\]>/gi, '$1').trim() : '';
-          const pubDate = pubDateMatch ? pubDateMatch[1].trim() : new Date().toISOString();
-          
-          const searchText = (title + ' ' + desc).toLowerCase();
-          if (validTerms.some(term => searchText.includes(term.toLowerCase()))) {
-            const extracted = extractJobSalary(title, desc);
-            const parts = title.split(' - ');
-            items.push({
-              id: `rss-native-${Date.now()}-${i}-${Math.random().toString(36).substr(2,5)}`,
-              title: parts[0] || title,
-              company: parts.length > 1 ? parts[1] : 'Unknown',
-              location: parts.length > 2 ? parts[2] : (location || 'Remote'),
-              fullDescription: desc,
-              description: desc.substring(0, 500),
-              url: link,
-              postedDate: pubDate,
-              contract_time: 'full_time',
-              work_mode: 'Remote',
-              employment_type: 'Full-time',
-              source: 'RSS',
-              salary_min: extracted.min,
-              salary_max: extracted.max
-            });
-          }
-        }
-        return items;
-      } catch {
-        return [];
-      }
-    }));
-
-    return results
-      .filter((r): r is PromiseFulfilledResult<any[]> => r.status === 'fulfilled')
-      .flatMap(r => r.value);
-  } catch (error) {
-    console.error('RSS Fetch Error:', error);
-    return [];
-  }
-}
-
-// ✅ NEW: Remotive JSON API (100% free, no key, CORS-friendly)
-async function fetchFromRemotive(searchTerms: string[]): Promise<any[]> {
-  try {
-    const term = searchTerms[0]?.toLowerCase().replace(/\s+/g, '+') || 'software';
-    const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 10000);
-    const res = await fetch(`https://remotive.com/api/remote-jobs?search=${encodeURIComponent(term)}&limit=40`, { signal: controller.signal });
-    clearTimeout(tid);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.jobs || []).slice(0, 40).map((job: any, idx: number) => {
-      const extracted = extractJobSalary(job.title || '', job.description || '');
-      return {
-        id: `remotive-${job.id || idx}`,
-        title: job.title || 'Unknown',
-        company: job.company_name || 'Unknown',
-        location: job.candidate_required_location || 'Remote',
-        fullDescription: job.description || '',
-        description: (job.description || '').replace(/<[^>]*>/g, '').substring(0, 500),
-        url: job.url || '#',
-        postedDate: job.publication_date || new Date().toISOString(),
-        contract_time: job.job_type || 'full_time',
-        work_mode: 'Remote',
-        employment_type: getEmploymentType(job.job_type, job.title, job.description),
-        source: 'Remotive',
-        salary_min: extracted.min, salary_max: extracted.max
-      };
-    });
-  } catch { return []; }
-}
-
-// ✅ NEW: Himalayas API (Free, no auth, global remote jobs)
-async function fetchFromHimalayas(searchTerms: string[]): Promise<any[]> {
-  try {
-    const term = searchTerms[0] || 'developer';
-    const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 7000);
-    const res = await fetch(`https://himalayas.app/jobs/api?q=${encodeURIComponent(term)}&limit=30`, { signal: controller.signal });
-    clearTimeout(tid);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.jobs || data || []).slice(0, 30).map((job: any, idx: number) => {
-      const extracted = extractJobSalary(job.title || '', job.description || '');
-      return {
-        id: `himalayas-${job.id || idx}`,
-        title: job.title || 'Unknown',
-        company: job.company?.name || 'Unknown',
-        location: job.locationRestrictions?.join(', ') || 'Remote',
-        fullDescription: job.description || '',
-        description: (job.description || '').replace(/<[^>]*>/g, '').substring(0, 500),
-        url: job.url || '#',
-        postedDate: job.pubDate || new Date().toISOString(),
-        contract_time: job.type || 'full_time',
-        work_mode: 'Remote',
-        employment_type: getEmploymentType(job.type, job.title, job.description),
-        source: 'Himalayas',
-        salary_min: extracted.min, salary_max: extracted.max
-      };
-    });
-  } catch { return []; }
-}
-
-// ✅ UNIVERSAL SOURCE 1: RemoteOK (Super Fast JSON API, Works for ALL Categories)
-async function fetchFromRemoteOK(searchTerms: string[]): Promise<any[]> {
-  try {
-    const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 10000);
-    const res = await fetch('https://remoteok.com/api', { signal: controller.signal });
-    clearTimeout(tid);
-    if (!res.ok) return [];
-    const data = await res.json();
-    
-    // First item is metadata, rest are jobs
-    const jobs = Array.isArray(data) ? data.slice(1) : [];
-    
-    return jobs
-      .filter((job: any) => {
-        const text = `${job.position} ${(job.tags || []).join(' ')} ${job.description}`.toLowerCase();
-        return searchTerms.some(term => text.includes(term.toLowerCase()));
-      })
-      .slice(0, 40)
-      .map((job: any) => {
-        const extracted = extractJobSalary(job.position || '', job.description || '');
-        return {
-          id: `rok-${job.id}`,
-          title: job.position || 'Unknown',
-          company: job.company || 'Unknown',
-          location: job.location || 'Remote (Global)',
-          fullDescription: job.description || '',
-          description: (job.description || '').replace(/<[^>]*>/g, '').substring(0, 500),
-          url: job.url || '#',
-          postedDate: job.epoch ? new Date(job.epoch * 1000).toISOString() : new Date().toISOString(),
-          contract_time: 'full_time',
-          work_mode: 'Remote',
-          employment_type: 'Full-time',
-          source: 'RemoteOK',
-          salary_min: extracted.min, salary_max: extracted.max
-        };
-      });
-  } catch { return []; }
-}
-
-// ✅ UNIVERSAL SOURCE 2: WeWorkRemotely (Dedicated Fast RSS for Top Remote Jobs)
-async function fetchFromWeWorkRemotely(searchTerms: string[]): Promise<any[]> {
-  try {
-    const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 10000);
-    const res = await fetch('https://weworkremotely.com/remote-jobs.rss', { signal: controller.signal });
-    clearTimeout(tid);
-    if (!res.ok) return [];
-    const text = await res.text();
-    
-    const items = [];
-    const itemBlocks = text.match(/<item[\s\S]*?<\/item>/gi) || [];
-    
-    for (let i = 0; i < Math.min(itemBlocks.length, 25); i++) {
-      const block = itemBlocks[i];
-      const titleMatch = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-      const linkMatch = block.match(/<link[^>]*>([\s\S]*?)<\/link>/i);
-      const descMatch = block.match(/<description[^>]*>([\s\S]*?)<\/description>/i);
-      const pubDateMatch = block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i);
-      
-      const title = titleMatch ? titleMatch[1].replace(/<!\[CDATA\[(.*?)\]\]>/gi, '$1').trim() : 'Unknown';
-      const link = linkMatch ? linkMatch[1].trim() : '#';
-      const desc = descMatch ? descMatch[1].replace(/<[^>]*>/g, '').replace(/<!\[CDATA\[(.*?)\]\]>/gi, '$1').trim() : '';
-      const pubDate = pubDateMatch ? pubDateMatch[1].trim() : new Date().toISOString();
-      
-      const searchText = (title + ' ' + desc).toLowerCase();
-      if (searchTerms.some(term => searchText.includes(term.toLowerCase()))) {
-        const parts = title.split(' at ');
-        const extracted = extractJobSalary(title, desc);
-        items.push({
-          id: `wwr-${i}-${Date.now()}`,
-          title: parts[0] || title,
-          company: parts.length > 1 ? parts[1] : 'WeWorkRemotely',
-          location: 'Remote',
-          fullDescription: desc,
-          description: desc.substring(0, 500),
-          url: link,
-          postedDate: pubDate,
-          contract_time: 'full_time',
-          work_mode: 'Remote',
-          employment_type: 'Full-time',
-          source: 'WeWorkRemotely',
-          salary_min: extracted.min,
-          salary_max: extracted.max
-        });
-      }
+        })()
+      );
     }
-    return items;
-  } catch { return []; }
+  }
+
+  const settled = await Promise.allSettled(tasks);
+  return settled.filter((r): r is PromiseFulfilledResult<NormalizedJob[]> => r.status === 'fulfilled').flatMap((r) => r.value);
 }
 
-// ✅ NEW: Arbeitnow API (European + global jobs, completely free, no API key)
-async function fetchFromArbeitnow(searchTerms: string[]): Promise<any[]> {
-  try {
-    const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 7000);
-    const res = await fetch('https://www.arbeitnow.com/api/job-board-api', { signal: controller.signal });
-    clearTimeout(tid);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return (data.data || [])
-      .filter((job: any) => {
-        const text = `${job.title} ${job.description}`.toLowerCase();
-        return searchTerms.some(t => text.includes(t.toLowerCase()));
-      })
-      .slice(0, 30)
-      .map((job: any, idx: number) => {
-        const extracted = extractJobSalary(job.title || '', job.description || '');
+async function fetchFromGreenhouse(searchTerms: string[]): Promise<NormalizedJob[]> {
+  const companies = ['airbnb', 'coinbase', 'notion', 'figma', 'canva', 'stripe', 'dropbox', 'zendesk', 'hubspot', 'uber', 'atlassian', 'shopify', 'github', 'gitlab', 'deel', 'rippling'];
+  const terms = searchTerms.slice(0, 3).map((t) => t.toLowerCase());
+
+  const settled = await Promise.allSettled(
+    companies.map(async (company) => {
+      const res = await fetchWithTimeout(`https://boards-api.greenhouse.io/v1/boards/${company}/jobs?content=true`, {}, 5000);
+      if (!res) return [];
+      const data = await res.json();
+      return (data.jobs || [])
+        .filter((j: any) => {
+          const blob = `${j.title || ''} ${j.content || ''}`.toLowerCase();
+          return terms.some((t) => blob.includes(t)) && isJobFresh(j.updated_at);
+        })
+        .slice(0, 6)
+        .map((j: any): NormalizedJob => {
+          const desc = stripHtml(j.content || '');
+          const salary = extractJobSalary(j.title || '', desc);
+          return {
+            id: `gh-${company}-${j.id}`,
+            title: j.title || 'Unknown Role',
+            company: company.charAt(0).toUpperCase() + company.slice(1),
+            location: j.location?.name || 'Remote',
+            url: j.absolute_url || '#',
+            description: desc.slice(0, 500),
+            _fullText: desc,
+            postedDate: j.updated_at || new Date().toISOString(),
+            work_mode: getWorkMode(j.location?.name || '', j.title || '', desc),
+            employment_type: getEmploymentType(undefined, j.title, desc),
+            source: 'Greenhouse',
+            salary_min: salary.min,
+            salary_max: salary.max,
+            distance: null,
+          };
+        });
+    })
+  );
+
+  return settled.filter((r): r is PromiseFulfilledResult<NormalizedJob[]> => r.status === 'fulfilled').flatMap((r) => r.value);
+}
+
+async function fetchFromLever(searchTerms: string[]): Promise<NormalizedJob[]> {
+  const companies = ['uber', 'coinbase', 'notion', 'airbnb', 'shopify', 'grammarly', 'coursera', 'figma', 'dropbox', 'spotify'];
+  const terms = searchTerms.slice(0, 3).map((t) => t.toLowerCase());
+
+  const settled = await Promise.allSettled(
+    companies.map(async (company) => {
+      const res = await fetchWithTimeout(`https://api.lever.co/v0/postings/${company}?mode=json`, {}, 5000);
+      if (!res) return [];
+      const data = await res.json();
+      return (Array.isArray(data) ? data : [])
+        .filter((j: any) => {
+          const blob = `${j.text || ''} ${j.description || ''}`.toLowerCase();
+          return terms.some((t) => blob.includes(t)) && isJobFresh(j.createdAt ? new Date(j.createdAt).toISOString() : undefined);
+        })
+        .slice(0, 6)
+        .map((j: any): NormalizedJob => {
+          const desc = stripHtml(j.description || '');
+          const salary = extractJobSalary(j.text || '', desc);
+          return {
+            id: `lever-${company}-${j.id}`,
+            title: j.text || 'Unknown Role',
+            company: company.charAt(0).toUpperCase() + company.slice(1),
+            location: j.categories?.location || 'Remote',
+            url: j.hostedUrl || '#',
+            description: desc.slice(0, 500),
+            _fullText: desc,
+            postedDate: j.createdAt ? new Date(j.createdAt).toISOString() : new Date().toISOString(),
+            work_mode: getWorkMode(j.categories?.location || '', j.text || '', desc),
+            employment_type: getEmploymentType(j.categories?.commitment, j.text, desc),
+            source: 'Lever',
+            salary_min: salary.min,
+            salary_max: salary.max,
+            distance: null,
+          };
+        });
+    })
+  );
+
+  return settled.filter((r): r is PromiseFulfilledResult<NormalizedJob[]> => r.status === 'fulfilled').flatMap((r) => r.value);
+}
+
+async function fetchFromRemotive(searchTerms: string[]): Promise<NormalizedJob[]> {
+  const queries = searchTerms.slice(0, 2);
+  const settled = await Promise.allSettled(
+    queries.map(async (term) => {
+      const res = await fetchWithTimeout(`https://remotive.com/api/remote-jobs?search=${encodeURIComponent(term)}&limit=25`, {}, 6000);
+      if (!res) return [];
+      const data = await res.json();
+      return (data.jobs || []).slice(0, 25).map((j: any, idx: number): NormalizedJob => {
+        const desc = stripHtml(j.description || '');
+        const salary = extractJobSalary(j.title || '', desc);
         return {
-          id: `arbeit-${job.slug || idx}`,
-          title: job.title || 'Unknown',
-          company: job.company_name || 'Unknown',
-          location: job.location || 'Remote',
-          fullDescription: job.description || '',
-          description: (job.description || '').replace(/<[^>]*>/g, '').substring(0, 500),
-          url: job.url || '#',
-          postedDate: job.created_at ? new Date(job.created_at * 1000).toISOString() : new Date().toISOString(),
-          contract_time: 'full_time',
-          work_mode: job.remote ? 'Remote' : 'On-site',
-          employment_type: 'Full-time',
-          source: 'Arbeitnow',
-          salary_min: extracted.min, salary_max: extracted.max
+          id: `remotive-${j.id || idx}`,
+          title: j.title || 'Unknown Role',
+          company: j.company_name || 'Unknown Company',
+          location: j.candidate_required_location || 'Remote',
+          url: j.url || '#',
+          description: desc.slice(0, 500),
+          _fullText: desc,
+          postedDate: j.publication_date || new Date().toISOString(),
+          work_mode: 'Remote',
+          employment_type: getEmploymentType(j.job_type, j.title, desc),
+          source: 'Remotive',
+          salary_min: salary.min,
+          salary_max: salary.max,
+          distance: null,
         };
       });
-  } catch { return []; }
+    })
+  );
+  return settled.filter((r): r is PromiseFulfilledResult<NormalizedJob[]> => r.status === 'fulfilled').flatMap((r) => r.value);
 }
 
-// ==================== POST API (ADVANCED DETERMINISTIC ENGINE) ====================
+async function fetchFromHimalayas(searchTerms: string[]): Promise<NormalizedJob[]> {
+  const queries = searchTerms.slice(0, 2);
+  const settled = await Promise.allSettled(
+    queries.map(async (term) => {
+      const res = await fetchWithTimeout(`https://himalayas.app/jobs/api?q=${encodeURIComponent(term)}&limit=25`, {}, 6000);
+      if (!res) return [];
+      const data = await res.json();
+      return (data.jobs || []).slice(0, 25).map((j: any, idx: number): NormalizedJob => {
+        const desc = stripHtml(j.description || '');
+        const salary = extractJobSalary(j.title || '', desc);
+        return {
+          id: `himalayas-${j.id || idx}`,
+          title: j.title || 'Unknown Role',
+          company: j.companyName || j.company?.name || 'Unknown Company',
+          location: Array.isArray(j.locationRestrictions) && j.locationRestrictions.length ? j.locationRestrictions.join(', ') : 'Remote',
+          url: j.applicationLink || j.guid || '#',
+          description: desc.slice(0, 500),
+          _fullText: desc,
+          postedDate: j.pubDate ? new Date(j.pubDate * 1000).toISOString() : new Date().toISOString(),
+          work_mode: 'Remote',
+          employment_type: getEmploymentType(j.employmentType, j.title, desc),
+          source: 'Himalayas',
+          salary_min: salary.min,
+          salary_max: salary.max,
+          distance: null,
+        };
+      });
+    })
+  );
+  return settled.filter((r): r is PromiseFulfilledResult<NormalizedJob[]> => r.status === 'fulfilled').flatMap((r) => r.value);
+}
+
+async function fetchFromRemoteOK(searchTerms: string[]): Promise<NormalizedJob[]> {
+  const res = await fetchWithTimeout('https://remoteok.com/api', { headers: { 'User-Agent': 'JobSwitchers/1.0' } }, 6000);
+  if (!res) return [];
+  const data = await res.json();
+  const jobs = Array.isArray(data) ? data.slice(1) : [];
+  const terms = searchTerms.map((t) => t.toLowerCase());
+
+  return jobs
+    .filter((j: any) => {
+      const blob = `${j.position || ''} ${(j.tags || []).join(' ')} ${j.description || ''}`.toLowerCase();
+      return terms.some((t) => blob.includes(t));
+    })
+    .slice(0, 30)
+    .map((j: any): NormalizedJob => {
+      const desc = stripHtml(j.description || '');
+      const salary = extractJobSalary(j.position || '', desc);
+      return {
+        id: `rok-${j.id}`,
+        title: j.position || 'Unknown Role',
+        company: j.company || 'Unknown Company',
+        location: j.location || 'Remote (Global)',
+        url: j.url || '#',
+        description: desc.slice(0, 500),
+        _fullText: desc,
+        postedDate: j.epoch ? new Date(j.epoch * 1000).toISOString() : new Date().toISOString(),
+        work_mode: 'Remote',
+        employment_type: 'Full-time',
+        source: 'RemoteOK',
+        salary_min: salary.min,
+        salary_max: salary.max,
+        distance: null,
+      };
+    });
+}
+
+async function fetchFromArbeitnow(searchTerms: string[]): Promise<NormalizedJob[]> {
+  const res = await fetchWithTimeout('https://www.arbeitnow.com/api/job-board-api', {}, 6000);
+  if (!res) return [];
+  const data = await res.json();
+  const terms = searchTerms.map((t) => t.toLowerCase());
+
+  return (data.data || [])
+    .filter((j: any) => terms.some((t) => `${j.title || ''} ${j.description || ''}`.toLowerCase().includes(t)))
+    .slice(0, 25)
+    .map((j: any, idx: number): NormalizedJob => {
+      const desc = stripHtml(j.description || '');
+      const salary = extractJobSalary(j.title || '', desc);
+      return {
+        id: `arbeit-${j.slug || idx}`,
+        title: j.title || 'Unknown Role',
+        company: j.company_name || 'Unknown Company',
+        location: j.location || 'Remote',
+        url: j.url || '#',
+        description: desc.slice(0, 500),
+        _fullText: desc,
+        postedDate: j.created_at ? new Date(j.created_at * 1000).toISOString() : new Date().toISOString(),
+        work_mode: j.remote ? 'Remote' : 'On-site',
+        employment_type: 'Full-time',
+        source: 'Arbeitnow',
+        salary_min: salary.min,
+        salary_max: salary.max,
+        distance: null,
+      };
+    });
+}
+
+// ==================== MAIN POST HANDLER ====================
 export async function POST(req: NextRequest) {
   try {
-    console.log("🧠 Advanced Deterministic CV Analysis (Dynamic NLP - No Hardcoding)...");
-    
     const body = await req.json();
-    const { text, hash, sessionId, location, latitude, longitude } = body;
+    const { text, hash, sessionId, location, latitude, longitude } = body || {};
 
-        // ✅ PERMANENT FIX: If sessionId missing, generate one on backend
-    let finalSessionId = sessionId;
-    if (!finalSessionId || finalSessionId.length < 10) {
-      finalSessionId = 'server-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
-      console.log('⚠️ Backend generated session_id:', finalSessionId);
-    }
-    
-    if (!text || !hash) {
-      return NextResponse.json({ error: 'Missing required fields (text, hash)' }, { status: 400 });
+    if (!text || typeof text !== 'string' || !hash || typeof hash !== 'string') {
+      return NextResponse.json({ success: false, error: 'Missing required fields (text, hash)' }, { status: 400 });
     }
 
-    // 1. ✅ DYNAMIC EXTRACTION (No Hardcoding!)
+    const finalSessionId =
+      typeof sessionId === 'string' && sessionId.length >= 10
+        ? sessionId
+        : `server-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+
+    // 1. CV Intelligence & Section-Aware 24-Domain Profile
+    const candidateFirstName = extractCandidateFirstName(text);
     const roleData = extractDynamicRole(text);
-    const dynamicSkills = extractDynamicSkills(text);
-    const dynamicIndustries = detectDynamicIndustry(dynamicSkills);
-
-    // 2. Experience Timeline
     const experienceData = calculateExperienceTimeline(text);
 
-    // 3. Determine Seniority dynamically
-    let seniority = "Mid-Level";
     const years = experienceData.totalExperienceYears;
     const roleLower = roleData.primaryRole.toLowerCase();
-    
-    if (roleLower.includes('intern') || roleLower.includes('trainee')) seniority = "Intern";
-    else if (years === 0) seniority = "Fresher";
-    else if (years <= 2) seniority = "Junior";
-    else if (years >= 8 && (roleLower.includes('head') || roleLower.includes('director') || roleLower.includes('vp') || roleLower.includes('manager'))) seniority = "Manager";
-    else if (years >= 5) seniority = "Senior";
+    let seniority = 'Mid-Level';
+    if (roleLower.includes('intern') || roleLower.includes('trainee')) seniority = 'Intern';
+    else if (years === 0) seniority = 'Fresher';
+    else if (years <= 2) seniority = 'Junior';
+    else if (years >= 8 && /head|director|vp|manager|cfo|cto|cmo|coo/.test(roleLower)) seniority = 'Manager';
+    else if (years >= 5) seniority = 'Senior';
 
-    // 4. Advanced ATS Scoring & Salary Estimation
-    const atsData = calculateAdvancedATSScore(text, dynamicSkills, experienceData);
-    const salaryData = estimateAdvancedSalary(roleData.primaryRole, experienceData, seniority, dynamicIndustries, dynamicSkills);
+    const matchProfile = buildCandidateMatchProfile(
+      text,
+      roleData.primaryRole,
+      roleData.secondaryRoles,
+      years,
+      seniority
+    );
 
-    // ✅ FIX 2: Clean the role before searching to avoid sending messy strings to APIs
-    const cleanRole = cleanJobTitle(roleData.primaryRole);
-    const searchTerms = [cleanRole, ...dynamicSkills.slice(0, 2)].slice(0, 3);    
-    
-    console.log("🎯 Extracted Role:", roleData.primaryRole);
-    console.log("🛠️ Top Dynamic Skills:", dynamicSkills.slice(0, 5));
-    console.log("🏭 Detected Industry:", dynamicIndustries);
-    console.log("🔍 Search Terms sent to APIs:", searchTerms);
+    const dynamicIndustries = detectDynamicIndustry(matchProfile.domain);
+    const atsData = calculateAdvancedATSScore(text, matchProfile.allSkills);
+    const salaryData = estimateAdvancedSalary(
+      matchProfile.cleanRole,
+      experienceData,
+      seniority,
+      matchProfile.coreSkills.length
+    );
+    const negotiationTip = buildNegotiationTip(matchProfile.cleanRole, matchProfile.coreSkills, salaryData.max);
+    const searchTerms = matchProfile.searchQueries;
 
-    // 5. Database Operations
+    // 2. Location Resolution (70km Radius)
+    let searchLocations: string[] = [];
+    let userCoords: { lat: number; lon: number } | null = null;
+
+    if (latitude != null && longitude != null && !Number.isNaN(Number(latitude)) && !Number.isNaN(Number(longitude))) {
+      const lat = Number(latitude);
+      const lon = Number(longitude);
+      userCoords = { lat, lon };
+      if (lat > 6 && lat < 38 && lon > 68 && lon < 98) {
+        const nearby = getNearbyCities(lat, lon, 70);
+        searchLocations = nearby.length > 0 ? nearby : location?.trim() ? [location.trim()] : ['India'];
+      } else {
+        searchLocations = ['USA'];
+      }
+    } else if (location && location.trim() && location.toLowerCase() !== 'india') {
+      const knownCity = MAJOR_CITIES.find((c) => location.toLowerCase().includes(c.name.toLowerCase()));
+      if (knownCity) {
+        userCoords = { lat: knownCity.lat, lon: knownCity.lon };
+        searchLocations = [...new Set([knownCity.name, ...getNearbyCities(knownCity.lat, knownCity.lon, 70)])];
+      } else {
+        searchLocations = [location.trim(), 'India'];
+      }
+    } else {
+      // Fallback: check if CV header mentions a major Indian city (e.g. "Mumbai, Maharashtra")
+      const cvHeader = text.slice(0, 300).toLowerCase();
+      const cvCity = MAJOR_CITIES.find((c) => cvHeader.includes(c.name.toLowerCase()));
+      if (cvCity) {
+        userCoords = { lat: cvCity.lat, lon: cvCity.lon };
+        searchLocations = [...new Set([cvCity.name, ...getNearbyCities(cvCity.lat, cvCity.lon, 70)])];
+      } else {
+        searchLocations = ['India'];
+      }
+    }
+
+    if (!searchLocations.includes('Remote')) searchLocations.push('Remote');
+
+    // 3. Check 15-Minute Cache (Versioned v4)
+    const CACHE_TTL_MS = 15 * 60 * 1000;
+    const cacheKey = `jobs_v4_${[...searchLocations].sort().join(',')}`;
+
+    try {
+      const cached = await prisma.aiResult.findUnique({
+        where: { text_hash_feature_name: { text_hash: hash, feature_name: cacheKey } },
+      });
+      if (cached && Date.now() - cached.created_at.getTime() < CACHE_TTL_MS) {
+        return NextResponse.json(cached.result_json);
+      }
+    } catch {
+      // Non-critical cache read failure
+    }
+
+    // 4. Persist CV Records (Non-blocking)
     try {
       await prisma.appSession.upsert({
         where: { session_id: finalSessionId },
         update: { tier: 'free', updated_at: new Date() },
-        create: { session_id: finalSessionId, tier: 'free' } // ✅ FIXED
+        create: { session_id: finalSessionId, tier: 'free' },
       });
 
       const resume = await prisma.resume.upsert({
         where: { text_hash: hash },
-        update: {
-          session_id: finalSessionId, // ✅ FIXED
-          raw_text: text.substring(0, 5000),
-          summary: text.substring(0, 200)
-        },
-        create: {
-          session_id: finalSessionId, // ✅ FIXED
-          text_hash: hash,
-          raw_text: text.substring(0, 5000),
-          summary: text.substring(0, 200)
-        }
+        update: { session_id: finalSessionId, raw_text: text.slice(0, 5000), summary: text.slice(0, 200) },
+        create: { session_id: finalSessionId, text_hash: hash, raw_text: text.slice(0, 5000), summary: text.slice(0, 200) },
       });
-
-      if (dynamicSkills.length > 0 && resume.id) {
-        try {
-          await prisma.resumeSkill.createMany({
-            data: dynamicSkills.map(skill => ({ resume_id: resume.id, skill_name: skill })),
-            skipDuplicates: true
-          });
-        } catch (skillError) {
-          console.warn("⚠️ Skill save skipped:", skillError);
-        }
-      }
 
       if (resume.id) {
-        await prisma.atsScore.upsert({
-          where: { resume_id: resume.id },
-          update: { total_score: atsData.score },
-          create: { resume_id: resume.id, total_score: atsData.score }
-        });
-
-        await prisma.salaryEstimate.upsert({
-          where: { resume_id: resume.id },
-          update: {
-            conservative: salaryData.min * 100000,
-            average: ((salaryData.min + salaryData.max) / 2) * 100000,
-            premium: salaryData.max * 100000,
-            currency: "INR"
-          },
-          create: {
-            resume_id: resume.id,
-            conservative: salaryData.min * 100000,
-            average: ((salaryData.min + salaryData.max) / 2) * 100000,
-            premium: salaryData.max * 100000,
-            currency: "INR"
-          }
-        });
+        await Promise.allSettled([
+          matchProfile.allSkills.length > 0
+            ? prisma.resumeSkill.createMany({
+                data: matchProfile.allSkills.map((skill_name) => ({ resume_id: resume.id, skill_name })),
+                skipDuplicates: true,
+              })
+            : Promise.resolve(),
+          prisma.atsScore.upsert({
+            where: { resume_id: resume.id },
+            update: { total_score: atsData.score },
+            create: { resume_id: resume.id, total_score: atsData.score },
+          }),
+          prisma.salaryEstimate.upsert({
+            where: { resume_id: resume.id },
+            update: {
+              conservative: salaryData.min * 100000,
+              average: Math.round(((salaryData.min + salaryData.max) / 2) * 100000),
+              premium: salaryData.max * 100000,
+              currency: 'INR',
+            },
+            create: {
+              resume_id: resume.id,
+              conservative: salaryData.min * 100000,
+              average: Math.round(((salaryData.min + salaryData.max) / 2) * 100000),
+              premium: salaryData.max * 100000,
+              currency: 'INR',
+            },
+          }),
+        ]);
       }
-      console.log("✅ DB Records saved/updated successfully for session:", finalSessionId); // ✅ FIXED
-    } catch (dbError) {
-      console.warn("⚠️ Prisma DB save failed (Non-critical):", dbError);
+    } catch (dbErr) {
+      console.warn('Non-critical DB persistence warning:', dbErr);
     }
 
-    // 6. Location Logic (70KM RADIUS - Pan India Optimized)
-    let searchLocations: string[] = [];
-    let userCoords: { lat: number; lon: number } | null = null;
-    
-    // PRIORITY 1: Use exact GPS coordinates if provided by frontend
-    if (latitude && longitude) {
-      const lat = parseFloat(latitude);
-      const lon = parseFloat(longitude);
-      userCoords = { lat, lon };
-      
-      if (lat > 6 && lat < 38 && lon > 68 && lon < 98) {
-        const nearby = await getNearbyCities(lat, lon, 70);
-        searchLocations = nearby.length > 0 ? nearby : (location && location.trim() !== "" ? [location] : ["India"]);
-      } else {
-        searchLocations = ["USA"];
-      }
-    } 
-    // PRIORITY 2: Fallback to text-based location if GPS is denied
-    else if (location && location.trim() !== "" && location.toLowerCase() !== "india") {
-      const knownCity = MAJOR_CITIES.find(c => location.toLowerCase().includes(c.name.toLowerCase()));
-      
-      if (knownCity) {
-        const nearby = await getNearbyCities(knownCity.lat, knownCity.lon, 70);
-        searchLocations = [...new Set([knownCity.name, ...nearby])];
-      } else {
-        searchLocations = [location, `${location}, India`];
-      }
-    } 
-    // PRIORITY 4: Ultimate fallback
-    else {
-      searchLocations = ["India", "Remote"];
-    }
-    
-    // ✅ FIX: Always include "Remote" in search locations
-    if (!searchLocations.includes("Remote")) {
-      searchLocations.push("Remote");
-    }
-    
-    console.log("📍 User Location Input:", location || "None");
-    console.log("🗺️ Final Search Locations:", searchLocations);
+    // 5. Parallel Job Fetching
+    const settled = await Promise.allSettled([
+      fetchFromAdzuna(searchTerms, searchLocations),
+      fetchFromGreenhouse(searchTerms),
+      fetchFromLever(searchTerms),
+      fetchFromRemotive(searchTerms),
+      fetchFromHimalayas(searchTerms),
+      fetchFromRemoteOK(searchTerms),
+      fetchFromArbeitnow(searchTerms),
+    ]);
 
-    // 🚀 CREDIBILITY FIX: Smart Caching (15 Minutes)
-    const CACHE_DURATION_MS = 15 * 60 * 1000; 
-    const sortedLocations = [...searchLocations].sort().join(',');
-    const cacheKey = `jobs_${sortedLocations}`;
+    const rawJobs: NormalizedJob[] = settled
+      .filter((r): r is PromiseFulfilledResult<NormalizedJob[]> => r.status === 'fulfilled')
+      .flatMap((r) => r.value);
 
-    try {
-      const cachedResult = await prisma.aiResult.findUnique({
-        where: {
-          text_hash_feature_name: {
-            text_hash: hash,
-            feature_name: cacheKey
-          }
-        }
-      });
-
-      if (cachedResult) {
-        const ageMs = Date.now() - cachedResult.created_at.getTime();
-        if (ageMs < CACHE_DURATION_MS) {
-          console.log(`🚀 Serving CACHED results (${Math.round(ageMs/1000)}s old). Consistency maintained!`);
-          return NextResponse.json(cachedResult.result_json);
-        } else {
-          console.log("🔄 Cache expired (15m+). Fetching fresh jobs...");
-        }
-      }
-    } catch (cacheErr) {
-      console.warn("⚠️ Cache read failed, proceeding with fresh fetch:", cacheErr);
-    }
-
-    // 7. 🚀 BULLETPROOF JOB MATCHING ENGINE (NO GLOBAL TIMEOUT)
-    let matchedJobs: any[] = [];
-    const APP_ID = process.env.ADZUNA_APP_ID;
-    const API_KEY = process.env.ADZUNA_API_KEY;
-
-    try {
-      const fetchPromises: Promise<any[]>[] = [];
-
-      if (APP_ID && API_KEY) {
-        const limitedLocations = searchLocations.slice(0, 2); 
-        for (const loc of limitedLocations) {
-          for (const term of searchTerms) {
-            const url = `https://api.adzuna.com/v1/api/jobs/in/search/1?app_id=${APP_ID}&app_key=${API_KEY}&results_per_page=25&what=${encodeURIComponent(term)}&where=${encodeURIComponent(loc)}&max_days_old=7&content-type=application/json`;
-            
-            fetchPromises.push(
-              (async () => {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 15000); // 15s timeout
-                try {
-                  const response = await fetch(url, { signal: controller.signal, headers: { 'Accept': 'application/json' } });
-                  clearTimeout(timeoutId);
-                  if (response.ok) {
-                    const data = await response.json();
-                    return (data.results || []).map((job: any) => {
-                      const matchResult = calculateWeightedJobMatch(text, job.title || '', job.description || '', {
-                        primaryRole: roleData.primaryRole, secondaryRoles: roleData.secondaryRoles,
-                        totalExperienceYears: experienceData.totalExperienceYears, skills: dynamicSkills, industries: dynamicIndustries
-                      });
-                      return {
-                        id: job.id, title: job.title, company: job.company?.display_name || 'Unknown',
-                        location: job.location?.display_name || 'Unknown', url: job.redirect_url || '#',
-                        fullDescription: job.description || '', description: (job.description || '').substring(0, 500),
-                        postedDate: job.created, source: 'Adzuna',
-                        matchPercentage: matchResult.score, matchReason: matchResult.reason, matchingSkills: matchResult.matchedSkills,
-                        salary_min: job.salary_min || null, salary_max: job.salary_max || null
-                      };
-                    });
-                  }
-                  return [];
-                } catch { return []; }
-              })()
-            );
-          }
-        }
-      }
-
-      // 🚀 Add ALL free sources
-      fetchPromises.push(fetchFromGreenhouse(searchTerms));
-      fetchPromises.push(fetchFromLever(searchTerms));
-      fetchPromises.push(fetchFromAshby(searchTerms));
-      fetchPromises.push(fetchFromRSS(searchTerms, searchLocations[0] || 'India'));
-      fetchPromises.push(fetchFromRemotive(searchTerms));
-      fetchPromises.push(fetchFromHimalayas(searchTerms));
-      fetchPromises.push(fetchFromArbeitnow(searchTerms));
-      fetchPromises.push(fetchFromRemoteOK(searchTerms));
-      fetchPromises.push(fetchFromWeWorkRemotely(searchTerms));
-
-      // ⚡ Execute all with Promise.allSettled (NO GLOBAL TIMEOUT WRAPPER)
-      const results = await Promise.allSettled(fetchPromises);
-      
-      results.forEach((result) => {
-        if (result.status === 'fulfilled' && Array.isArray(result.value)) {
-          matchedJobs.push(...result.value);
-        }
-      });
-
-      console.log("📦 TOTAL RAW JOBS FETCHED:", matchedJobs.length);
-      console.log("   ├─ 🇮🇳 Adzuna (India):", matchedJobs.filter(j => j.source === 'Adzuna').length);
-      console.log("   ├─ 🏢 Company APIs:", matchedJobs.filter(j => ['Greenhouse','Lever','Ashby'].includes(j.source)).length);
-      console.log("   ├─ 🌍 RemoteOK:", matchedJobs.filter(j => j.source === 'RemoteOK').length);
-      console.log("   ├─ 🌍 WeWorkRemotely:", matchedJobs.filter(j => j.source === 'WeWorkRemotely').length);
-      console.log("   └─ 📡 Others (RSS/Remotive/Himalayas/Arbeitnow):", matchedJobs.filter(j => ['RSS','Remotive','Himalayas','Arbeitnow'].includes(j.source)).length);
-
-    } catch (err: any) {
-      console.error("❌ Critical Fetch Error:", err.message);
-    }
-
-    // 8. ✅ SMART ZERO TOLERANCE Filtering & Sorting (Split into Top Matches & Other Opportunities)
+    // 6. Strict Domain-Gated Evaluation, Deduplication & Country/Distance Filtering
     const seenUrls = new Set<string>();
-    const now = new Date();
-    
-    // Ensure ALL jobs have a matchPercentage, reason, and matchedSkills calculated
-    const scoredJobs = matchedJobs.map(job => {
-      if (job.matchPercentage === undefined) {
-        const candidateDataForMatch = {
-          primaryRole: cleanRole,
-          secondaryRoles: roleData.secondaryRoles,
-          totalExperienceYears: experienceData.totalExperienceYears,
-          skills: dynamicSkills,
-          industries: dynamicIndustries
-        };
-        
-        const matchResult = calculateWeightedJobMatch(text, job.title || '', job.fullDescription || job.description || '', candidateDataForMatch);
-        job.matchPercentage = matchResult.score;
-        job.matchReason = matchResult.reason;
-        job.matchingSkills = matchResult.matchedSkills;
-      }
-      return job;
-    });
+    const relevantList: NormalizedJob[] = [];
+    const broaderList: NormalizedJob[] = [];
 
-    // STEP A: Base Validity Filter (Location, Date, Deduplication) - Applies to ALL jobs
-    const validBaseJobs = scoredJobs.filter(job => {
-      if (seenUrls.has(job.url)) return false;
+    for (const job of rawJobs) {
+      if (!job.url || seenUrls.has(job.url)) continue;
       seenUrls.add(job.url);
-      
-      const diffDays = (now.getTime() - new Date(job.postedDate).getTime()) / (1000 * 60 * 60 * 24);
-      if (diffDays > 14) return false; 
-      
-      const jobLocation = job.location?.toLowerCase() || '';
-      const jobDescription = job.description?.toLowerCase() || '';
-      const jobTitle = job.title?.toLowerCase() || '';
-      const isRemote = jobLocation.includes('remote') || jobTitle.includes('remote');
-      
+      if (!isJobFresh(job.postedDate, 14)) continue;
+
+      const locLower = (job.location || '').toLowerCase();
+      const titleLower = (job.title || '').toLowerCase();
+      const isRemote = locLower.includes('remote') || titleLower.includes('remote');
+
+      job.distance = isRemote ? 0 : computeJobDistance(job.location, userCoords);
+
       if (isRemote) {
-        if (!isIndiaEligibleForRemoteJob(job)) return false;
+        if (!isIndiaEligibleForRemoteJob(job)) continue;
       } else {
-        if (job.distance !== null && job.distance !== undefined && job.distance > 100) return false;
-        if (job.distance === null || job.distance === undefined) {
-          const isExplicitlyIndian = 
-            jobLocation.includes('india') || jobLocation.includes('bangalore') || jobLocation.includes('bengaluru') ||
-            jobLocation.includes('mumbai') || jobLocation.includes('delhi') || jobLocation.includes('hyderabad') || 
-            jobLocation.includes('pune') || jobLocation.includes('chennai') || jobLocation.includes('kolkata') ||
-            jobLocation.includes('noida') || jobLocation.includes('gurgaon') || jobLocation.includes('gurugram') || 
-            jobLocation.includes('faridabad') || jobLocation.includes('ghaziabad') || jobLocation.includes('meerut') ||
-            jobLocation.includes('agra') || jobLocation.includes('varanasi') || jobLocation.includes('patna') || 
-            jobLocation.includes('bhopal') || jobLocation.includes('indore') || jobLocation.includes('nagpur') ||
-            jobLocation.includes('surat') || jobLocation.includes('vadodara') || jobLocation.includes('coimbatore') || 
-            jobLocation.includes('kochi') || jobLocation.includes('visakhapatnam') || jobLocation.includes('jaipur') ||
-            jobLocation.includes('lucknow') || jobLocation.includes('chandigarh') ||
-            jobDescription.includes('india') || jobTitle.includes('india');
-          if (!isExplicitlyIndian) return false;
+        if (job.distance !== null && job.distance > 100) continue;
+        if (job.distance === null) {
+          const isIndian =
+            locLower.includes('india') ||
+            MAJOR_CITIES.some((c) => locLower.includes(c.name.toLowerCase())) ||
+            job.description.toLowerCase().includes('india');
+          if (!isIndian) continue;
         }
       }
-      return true;
-    });
 
-    // STEP B: Split into Highly Relevant vs Other Opportunities
-    const sortFn = (a: any, b: any) => {
-      if (b.matchPercentage !== a.matchPercentage) return b.matchPercentage - a.matchPercentage;
-      const distA = a.distance !== null && a.distance !== undefined ? a.distance : 9999;
-      const distB = b.distance !== null && b.distance !== undefined ? b.distance : 9999;
+      const evaluation = evaluateJobRelevance(job.title, job._fullText || job.description, matchProfile);
+      delete job._fullText;
+
+      if (!evaluation.isRelevant && !evaluation.isBroaderMatch) continue;
+
+      job.matchPercentage = evaluation.score;
+      job.matchReason = evaluation.reason;
+      job.matchingSkills = evaluation.matchedSkills;
+
+      if (evaluation.isRelevant) {
+        relevantList.push(job);
+      } else if (evaluation.isBroaderMatch) {
+        broaderList.push(job);
+      }
+    }
+
+    const sortFn = (a: NormalizedJob, b: NormalizedJob) => {
+      const scoreDiff = (b.matchPercentage ?? 0) - (a.matchPercentage ?? 0);
+      if (scoreDiff !== 0) return scoreDiff;
+      const distA = a.distance ?? 9999;
+      const distB = b.distance ?? 9999;
       if (distA !== distB) return distA - distB;
-      return new Date(b.postedDate).getTime() - new Date(a.postedDate).getTime();
+      return safeTimestamp(b.postedDate) - safeTimestamp(a.postedDate);
     };
 
-    const filteredJobs = validBaseJobs
-      .filter(job => job.matchPercentage >= 30 && job.matchingSkills && job.matchingSkills.length >= 2)
-      .sort(sortFn);
+    const matchedJobs = relevantList.sort(sortFn).slice(0, 60);
+    const otherJobs = broaderList.sort(sortFn).slice(0, 30);
 
-    const otherJobs = validBaseJobs
-      .filter(job => !(job.matchPercentage >= 30 && job.matchingSkills && job.matchingSkills.length >= 2))
-      .sort(sortFn)
-      .slice(0, 40); // 🚀 Limit to 40 to keep API payload light
+    const withinRadiusCount = matchedJobs.filter(
+      (j) => (j.distance !== null && j.distance <= 70) || j.work_mode === 'Remote'
+    ).length;
 
-    const withinRadiusCount = filteredJobs.filter(j => (j.distance !== null && j.distance !== undefined && j.distance <= 70) || j.location?.toLowerCase().includes('remote')).length;
-    
-    console.log("🔍 SMART ZERO TOLERANCE FILTERING STATS:");
-    console.log("   ├─ Raw Jobs:", matchedJobs.length);
-    console.log("   ├─ Survived 30%+ Match & 2+ Real Skills:", filteredJobs.length);
-    console.log("   └─ Jobs within exact 70km/Remote:", withinRadiusCount);
-    
-    
-    // 9. Final Output JSON
-    return NextResponse.json({
+    const payload = {
       success: true,
       sessionId: finalSessionId,
       textHash: hash,
-      
-      primaryRole: roleData.primaryRole,
-      secondaryRoles: roleData.secondaryRoles,
-      seniority: seniority,
-      
+      candidateFirstName,
+      primaryRole: matchProfile.primaryRole,
+      secondaryRoles: matchProfile.secondaryRoles,
+      seniority,
       totalExperienceYears: experienceData.totalExperienceYears,
       relevantExperienceYears: experienceData.relevantExperienceYears,
       careerProgressionAnalysis: experienceData.careerProgression,
       progressionScore: experienceData.progressionScore,
       leadershipExposure: experienceData.leadershipExperience,
-      
-      skills: dynamicSkills,
-      advancedSkills: dynamicSkills.slice(0, 5),
+      skills: matchProfile.allSkills,
+      advancedSkills: matchProfile.coreSkills.slice(0, 5),
       industries: dynamicIndustries,
-      
       atsScore: atsData.score,
       atsExplanations: atsData.explanations,
       salaryEstimate: salaryData,
-      
-      matchedJobs: filteredJobs,
-      otherJobs: otherJobs, // 🚀 NEW: "Explore more" runner-up jobs for the frontend card
-      totalMatches: filteredJobs.length,
-      otherJobsCount: otherJobs.length, // 🚀 NEW: Count for the UI
-      totalRawJobs: matchedJobs.length, 
+      negotiationTip,
+      matchedJobs,
+      otherJobs,
+      totalMatches: matchedJobs.length,
+      otherJobsCount: otherJobs.length,
+      totalRawJobs: rawJobs.length,
       withinRadiusCount,
       searchTermsUsed: searchTerms,
       weightedJobMatching: true,
       includeMatchReasons: true,
-      
-      source: 'Advanced Dynamic NLP Engine',
+      source: 'Section-Aware 24-Domain Semantic Engine',
       location: searchLocations.join(', '),
-      message: filteredJobs.length > 0 
-        ? `✅ Found ${filteredJobs.length} highly relevant jobs using dynamic contextual matching. ${withinRadiusCount} within 70km/Remote.`
-        : `️ No jobs with 45%+ weighted match found within 100km.`
-    });
-    
+      message:
+        matchedJobs.length > 0
+          ? `Found ${matchedJobs.length} verified relevant jobs (${withinRadiusCount} within 70km/Remote).`
+          : 'No 52%+ exact-domain matches found nearby. Check adjacent domain matches below.',
+    };
+
+    // 7. Write to 15-Minute Cache
+    try {
+      await prisma.aiResult.upsert({
+        where: { text_hash_feature_name: { text_hash: hash, feature_name: cacheKey } },
+        update: { result_json: payload as any, created_at: new Date() },
+        create: { text_hash: hash, feature_name: cacheKey, result_json: payload as any },
+      });
+    } catch {
+      // Non-critical cache write failure
+    }
+
+    return NextResponse.json(payload);
   } catch (error: any) {
-    console.error('❌ Backend Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
+    console.error('Upload CV Backend Error:', error);
+    return NextResponse.json({ success: false, error: error?.message || 'Internal Server Error' }, { status: 500 });
   }
 }
