@@ -400,6 +400,61 @@ function safeOpenUrl(url?: string): boolean {
   }
 }
 
+function safeStorageGet(key: string): string {
+  try {
+    return typeof window !== "undefined" ? window.localStorage.getItem(key) || "" : "";
+  } catch {
+    return "";
+  }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  try {
+    if (typeof window !== "undefined") window.localStorage.setItem(key, value);
+  } catch {
+    // Private mode / in-app WebView quota block — never abort upload
+  }
+}
+
+function isSupportedResumeFile(file: File): boolean {
+  const name = (file.name || "").toLowerCase();
+  const type = (file.type || "").toLowerCase();
+  const validExt = name.endsWith(".pdf") || name.endsWith(".doc") || name.endsWith(".docx");
+  const validMime =
+    type === "application/pdf" ||
+    type === "application/x-pdf" ||
+    type === "application/msword" ||
+    type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    type.includes("pdf") ||
+    type.includes("word");
+  return validExt || validMime;
+}
+
+function createFallbackHash(input: string): string {
+  let h1 = 0xdeadbeef ^ input.length;
+  let h2 = 0x41c6ce57 ^ input.length;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16).padStart(8, "0")}${(h1 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+function parseWithTimeout<T>(promise: Promise<T>, ms = 25000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("Resume reading timed out on this browser. Try a smaller PDF/DOCX or open in Chrome/Safari."));
+    }, ms);
+    promise.then(
+      (val) => { clearTimeout(timer); resolve(val); },
+      (err) => { clearTimeout(timer); reject(err); }
+    );
+  });
+}
+
 function isRemoteJob(j: Job): boolean {
   const loc = (j.location || "").toLowerCase();
   const title = (j.title || "").toLowerCase();
@@ -1255,10 +1310,10 @@ const panIndiaArbitrageJobs = useMemo(() => {
 
   const atsScoreClamped = useMemo(() => Math.max(0, Math.min(100, atsScore)), [atsScore]);
 
-  useEffect(() => {
-    const storedSessionId = localStorage.getItem("session_id") || "";
-    const storedCvText = localStorage.getItem("cv_text") || "";
-    const storedCvHash = localStorage.getItem("cv_hash") || "";
+ useEffect(() => {
+    const storedSessionId = safeStorageGet("session_id");
+    const storedCvText = safeStorageGet("cv_text");
+    const storedCvHash = safeStorageGet("cv_hash");
     setSessionId(storedSessionId);
     setCvText(storedCvText);
     setCvHash(storedCvHash);
@@ -1357,39 +1412,22 @@ const panIndiaArbitrageJobs = useMemo(() => {
     );
   }, []);
 
-  const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0] || null;
-    if (!selectedFile) return;
-    const name = selectedFile.name.toLowerCase();
-    if (!name.endsWith(".doc") && !name.endsWith(".docx") && !name.endsWith(".pdf")) {
-      setMessage("Only .doc, .docx, or .pdf files are accepted.");
-      setFile(null);
-      setTimeout(() => setMessage(""), 5000);
-      return;
-    }
-    setFile(selectedFile);
-    setMessage("");
-  }, []);
-
-  const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
-  const handleDragLeave = useCallback((e: React.DragEvent) => { e.preventDefault(); if (e.currentTarget === e.target) setIsDragging(false); }, []);
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault(); setIsDragging(false);
-    const files = e.dataTransfer.files;
-    if (files.length > 0) {
-      const name = files[0].name.toLowerCase();
-      if (name.endsWith(".doc") || name.endsWith(".docx") || name.endsWith(".pdf")) {
-        setFile(files[0]); setMessage("");
-      } else {
-        setMessage("Only .doc, .docx, or .pdf files are accepted.");
-        setTimeout(() => setMessage(""), 5000);
-      }
-    }
-  }, []);
-
   const handleUpload = useCallback(async (overrideFile?: File) => {
     const activeFile = overrideFile || file;
-    if (!activeFile) return;
+    if (!activeFile) {
+      setMessage("Please select your PDF or DOCX resume first.");
+      return;
+    }
+
+    if (activeFile.size === 0) {
+      setMessage("This file appears empty or not downloaded yet. Save it to your phone and try again.");
+      return;
+    }
+
+    if (activeFile.size > 5 * 1024 * 1024) {
+      setMessage("File is too large. Please upload a PDF, DOC, or DOCX under 5MB.");
+      return;
+    }
 
     setCardStep("upload");
     setCurrentIndex(0);
@@ -1402,7 +1440,7 @@ const panIndiaArbitrageJobs = useMemo(() => {
     setViewingOthers(false);
     setTotalRawJobs(0);
 
-    let currentSessionId = localStorage.getItem("session_id");
+    let currentSessionId = safeStorageGet("session_id");
     if (!currentSessionId || currentSessionId.length < 10) {
       try {
         currentSessionId = (typeof crypto !== "undefined" && crypto.randomUUID)
@@ -1415,28 +1453,33 @@ const panIndiaArbitrageJobs = useMemo(() => {
       } catch {
         currentSessionId = `user-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
       }
-      localStorage.setItem("session_id", currentSessionId);
+      safeStorageSet("session_id", currentSessionId);
       setSessionId(currentSessionId);
     }
 
     setUploading(true);
-    setMessage("Parsing CV locally...");
+    setMessage("Reading your resume...");
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     try {
-      const parsed = await parseFileLocally(activeFile);
-      const text = parsed?.text || "";
-      const hash = parsed?.hash || "";
+      const parsed = await parseWithTimeout(parseFileLocally(activeFile), 25000);
+      const text = (parsed?.text || "").replace(/\u0000/g, " ").trim();
+      const hash = parsed?.hash || (text ? createFallbackHash(text) : "");
       const parsedSessionId = parsed?.sessionId || currentSessionId;
-      if (!text || !hash) throw new Error("Could not extract text from this file. Please try another PDF/DOCX.");
 
-      localStorage.setItem("cv_text", text);
-      localStorage.setItem("cv_hash", hash);
-      localStorage.setItem("session_id", parsedSessionId);
+      if (text.length < 20 || !hash) {
+        throw new Error("Could not read text from this file. Please upload a text-based PDF or DOCX (not a scanned image).");
+      }
+
+      safeStorageSet("cv_text", text.slice(0, 100000));
+      safeStorageSet("cv_hash", hash);
+      safeStorageSet("session_id", parsedSessionId);
       setSessionId(parsedSessionId);
       setCvText(text);
       setCvHash(hash);
 
-      setMessage("Analyzing profile & finding jobs...");
+      setMessage("Analyzing profile & finding matching jobs...");
 
       let finalLocation = userLocation;
       let finalLat = userCoords?.lat;
@@ -1444,19 +1487,29 @@ const panIndiaArbitrageJobs = useMemo(() => {
 
       if (!locationPermission && manualLocation.trim() !== "") {
         finalLocation = manualLocation.trim();
+        const geoCtrl = new AbortController();
+        const geoTimer = setTimeout(() => geoCtrl.abort(), 4000);
         try {
-          const geoRes = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(finalLocation)}&limit=1`);
-          const geoData = await geoRes.json();
-          if (geoData?.length > 0) {
-            finalLat = parseFloat(geoData[0].lat);
-            finalLng = parseFloat(geoData[0].lon);
+          const geoRes = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(finalLocation)}&limit=1`,
+            { signal: geoCtrl.signal }
+          );
+          if (geoRes.ok) {
+            const geoData = await geoRes.json();
+            if (geoData?.length > 0) {
+              finalLat = parseFloat(geoData[0].lat);
+              finalLng = parseFloat(geoData[0].lon);
+            }
           }
-        } catch { /* ignore */ }
+        } catch { /* ignore geocoding failure */ } finally {
+          clearTimeout(geoTimer);
+        }
       }
 
+      abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      const timeoutId = setTimeout(() => controller.abort(), 90000);
+      timeoutId = setTimeout(() => controller.abort(), 90000);
 
       const res = await fetch("/api/upload-cv", {
         method: "POST",
@@ -1468,45 +1521,81 @@ const panIndiaArbitrageJobs = useMemo(() => {
         }),
         signal: controller.signal,
       });
-      clearTimeout(timeoutId);
 
-      if (!res.ok) throw new Error(`Server responded with ${res.status}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || data?.message || `Server error (${res.status}). Please try again.`);
+      }
+      if (!data) {
+        throw new Error("Received an empty response from server. Please try again.");
+      }
 
       if (data.success === false) {
-        setMessage(data.message || "Upload failed. Please try again.");
-        setUploading(false);
+        setMessage(data.error || data.message || "Upload failed. Please try again.");
         return;
       }
 
       if (data.success) {
+        const matched = Array.isArray(data.matchedJobs) ? data.matchedJobs : [];
+        const broader = Array.isArray(data.otherJobs) ? data.otherJobs : [];
         setSkills(data.skills || []);
         setAtsScore(Math.max(0, Math.min(100, Number(data.atsScore) || 0)));
-        setJobs(data.matchedJobs || []);
-        setOtherJobs(data.otherJobs || []);
+        setJobs(matched);
+        setOtherJobs(broader);
         setTotalRawJobs(data.totalRawJobs || 0);
         setAppliedJobs(new Set());
         setCandidateName(data.candidateFirstName || "");
-setSalaryData(data.salaryEstimate || null);
+        setSalaryData(data.salaryEstimate || null);
         setNegotiationTip(data.negotiationTip || "");
         setRateLimitMessage(data.isRateLimited ? data.rateLimitMessage : "");
-        
-        // ✅ Premium UX: Show Doomsday indefinitely until user explicitly closes it
-        setMessage(""); 
+
+        setMessage("");
         setShowDoomsday(true);
         const hasSalary = data.salaryEstimate && Number(data.salaryEstimate.min) > 0 && Number(data.salaryEstimate.max) > 0;
-        setCardStep(hasSalary ? "salary" : "upload");
+        setCardStep(hasSalary ? "salary" : (matched.length > 0 || broader.length > 0) ? "filter" : "swipe");
       } else {
-        setMessage(data.error || "Upload failed");
+        setMessage(data.error || "Upload failed. Please try again.");
       }
     } catch (error: unknown) {
       const err = error as { name?: string; message?: string };
       if (err.name === "AbortError") setMessage("Request timed out. Please try again on a stable network.");
       else setMessage(err.message || "Upload failed. Please check your internet connection.");
     } finally {
+      if (timeoutId) clearTimeout(timeoutId);
       setUploading(false);
     }
   }, [file, userLocation, userCoords, locationPermission, manualLocation]);
+
+  const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFile = e.target.files?.[0] || null;
+    e.target.value = ""; // Allows re-selecting the same file on mobile
+    if (!selectedFile) return;
+
+    if (!isSupportedResumeFile(selectedFile)) {
+      setMessage("Only .pdf, .doc, or .docx files are accepted.");
+      setFile(null);
+      return;
+    }
+
+    setFile(selectedFile);
+    setMessage("Reading your resume...");
+    void handleUpload(selectedFile);
+  }, [handleUpload]);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); }, []);
+  const handleDragLeave = useCallback((e: React.DragEvent) => { e.preventDefault(); if (e.currentTarget === e.target) setIsDragging(false); }, []);
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault(); setIsDragging(false);
+    const droppedFile = e.dataTransfer.files?.[0];
+    if (!droppedFile) return;
+    if (isSupportedResumeFile(droppedFile)) {
+      setFile(droppedFile);
+      setMessage("Reading your resume...");
+      void handleUpload(droppedFile);
+    } else {
+      setMessage("Only .pdf, .doc, or .docx files are accepted.");
+    }
+  }, [handleUpload]);
 
   const handleApply = useCallback(async (job: Job) => {
     if (appliedJobs.has(job.id)) {
@@ -1559,13 +1648,13 @@ setSalaryData(data.salaryEstimate || null);
       setMessage("Redirecting to secure payment...");
       const amount = plan === "pro" ? 99 : 149;
       const currentUser = session?.user || { name: userName, email: "guest@jobswitchers.com" };
-      let currentSessionId = sessionId || localStorage.getItem("session_id");
-      
+      let currentSessionId = sessionId || safeStorageGet("session_id");
+
       if (!currentSessionId || currentSessionId.trim() === "" || currentSessionId.length < 10) {
         currentSessionId = (typeof crypto !== "undefined" && crypto.randomUUID)
           ? crypto.randomUUID()
           : `user-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
-        localStorage.setItem("session_id", currentSessionId);
+        safeStorageSet("session_id", currentSessionId);
         setSessionId(currentSessionId);
       }
 
@@ -1708,6 +1797,42 @@ const mobileMenuItems: MobileMenuItem[] = [
 
 <FastTrackModal isOpen={showFastTrackModal} onClose={() => setShowFastTrackModal(false)} userName={loggedInFirstName || candidateName || "there"} />
       <PaymentSuccessModal isOpen={showPaymentSuccessModal} onClose={() => setShowPaymentSuccessModal(false)} details={invoiceDetails} />
+
+      {message && !showUploadCard && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            top: 16,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 10000,
+            maxWidth: "calc(100vw - 32px)",
+            width: "max-content",
+            background: /fail|error|unable|blocked|warning|only|no |timed out|🚩/i.test(message) ? "#FEF2F2" : "#0F172A",
+            color: /fail|error|unable|blocked|warning|only|no |timed out|🚩/i.test(message) ? "#B91C1C" : "#FFFFFF",
+            border: /fail|error|unable|blocked|warning|only|no |timed out|🚩/i.test(message) ? "1px solid #FECACA" : "1px solid rgba(255,255,255,0.12)",
+            padding: "10px 16px",
+            borderRadius: 14,
+            fontSize: 13,
+            fontWeight: 700,
+            boxShadow: "0 12px 30px rgba(15,23,42,0.22)",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+          }}
+        >
+          <span>{message}</span>
+          <button
+            onClick={() => setMessage("")}
+            aria-label="Dismiss"
+            style={{ background: "transparent", border: "none", color: "inherit", cursor: "pointer", fontWeight: 900, fontSize: 14, padding: 0, lineHeight: 1 }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* ✅ ACTUAL FEATURE: Free Agent Modal */}
       {showFreeAgentModal && (
@@ -1854,7 +1979,7 @@ const mobileMenuItems: MobileMenuItem[] = [
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                      cvText: cvText || localStorage.getItem("cv_text") || "",
+                      cvText: cvText || safeStorageGet("cv_text"),
                       cvData: {
                         name: candidateName || user?.name || "Candidate",
                         contact: user?.email || "",
@@ -1977,19 +2102,98 @@ const mobileMenuItems: MobileMenuItem[] = [
                         <div style={{ color: "#0F172A", marginBottom: 16, display: "flex", justifyContent: "center" }}>
                           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                         </div>
-                        <h2 style={{ fontSize: 18, fontWeight: 800, color: "#0F172A", margin: "0 0 8px 0" }}>{file ? file.name : "Upload Your Profile"}</h2>
-                        <p style={{ fontSize: 13, color: "#64748B", margin: "0 0 24px 0" }}>{file ? `${(file.size / 1024).toFixed(0)} KB · Ready to scan` : "PDF, DOC, DOCX (Max 5MB)"}</p>
-                        
-                        {/* ✅ FIX: Pill Style Buttons */}
+                        <h2 style={{ fontSize: 18, fontWeight: 800, color: "#0F172A", margin: "0 0 8px 0", wordBreak: "break-word" }}>{file ? file.name : "Upload Your Profile"}</h2>
+                        <p style={{ fontSize: 13, color: "#64748B", margin: "0 0 24px 0" }}>
+                          {uploading
+                            ? "Scanning your resume..."
+                            : file
+                            ? `${(file.size / 1024).toFixed(0)} KB · Tap below to retry or pick another file`
+                            : "PDF, DOC, DOCX (Max 5MB)"}
+                        </p>
+
                         <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%" }}>
-                          <label htmlFor="cv-upload-hero" style={{ background: "#FFFFFF", color: "#0F172A", border: "1px solid #CBD5E1", padding: "14px", borderRadius: 999, fontSize: 14, fontWeight: 800, cursor: "pointer", textAlign: "center", display: "block", boxShadow: "0 2px 4px rgba(0,0,0,0.02)", transition: "border 0.2s" }} onMouseEnter={e => e.currentTarget.style.borderColor = "#94A3B8"} onMouseLeave={e => e.currentTarget.style.borderColor = "#CBD5E1"}>
-                            Select File
+                          <label
+                            style={{
+                              position: "relative",
+                              overflow: "hidden",
+                              background: "#FFFFFF",
+                              color: "#0F172A",
+                              border: "1px solid #CBD5E1",
+                              padding: "14px",
+                              borderRadius: 999,
+                              fontSize: 14,
+                              fontWeight: 800,
+                              cursor: uploading ? "not-allowed" : "pointer",
+                              opacity: uploading ? 0.6 : 1,
+                              textAlign: "center",
+                              display: "block",
+                              boxShadow: "0 2px 4px rgba(0,0,0,0.02)",
+                              transition: "border 0.2s",
+                            }}
+                            onMouseEnter={e => e.currentTarget.style.borderColor = "#94A3B8"}
+                            onMouseLeave={e => e.currentTarget.style.borderColor = "#CBD5E1"}
+                          >
+                            <span>{file ? "Choose Different File" : "Select File"}</span>
+                            <input
+                              type="file"
+                              id="cv-upload-hero"
+                              accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                              disabled={uploading}
+                              onChange={handleFileChange}
+                              style={{
+                                position: "absolute",
+                                inset: 0,
+                                width: "100%",
+                                height: "100%",
+                                opacity: 0,
+                                cursor: uploading ? "not-allowed" : "pointer",
+                              }}
+                            />
                           </label>
-                          <input type="file" id="cv-upload-hero" accept=".doc,.docx,.pdf" onChange={handleFileChange} style={{ display: "none" }} />
-                          <button onClick={() => handleUpload()} disabled={uploading || !file} style={{ background: uploading || !file ? "#E2E8F0" : "#0F172A", color: uploading || !file ? "#94A3B8" : "#FFFFFF", border: "none", padding: "16px", borderRadius: 999, fontSize: 15, fontWeight: 800, cursor: uploading || !file ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: uploading || !file ? "none" : "0 8px 20px rgba(15,23,42,0.25)", transition: "all 0.2s" }}>
-                            {uploading ? (<><span style={styles.spinnerSmall} />Scanning Profile...</>) : ("AI search →")}
+                          <button
+                            onClick={() => handleUpload()}
+                            disabled={uploading || !file}
+                            style={{
+                              background: uploading || !file ? "#E2E8F0" : "#0F172A",
+                              color: uploading || !file ? "#94A3B8" : "#FFFFFF",
+                              border: "none",
+                              padding: "16px",
+                              borderRadius: 999,
+                              fontSize: 15,
+                              fontWeight: 800,
+                              cursor: uploading || !file ? "not-allowed" : "pointer",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 8,
+                              boxShadow: uploading || !file ? "none" : "0 8px 20px rgba(15,23,42,0.25)",
+                              transition: "all 0.2s",
+                            }}
+                          >
+                            {uploading ? (<><span style={styles.spinnerSmall} />Scanning Profile...</>) : (file ? "Retry AI Search →" : "AI search →")}
                           </button>
                         </div>
+
+                        {message && (
+                          <div
+                            role="status"
+                            aria-live="polite"
+                            style={{
+                              marginTop: 14,
+                              padding: "11px 14px",
+                              borderRadius: 12,
+                              fontSize: 12.5,
+                              fontWeight: 700,
+                              lineHeight: 1.45,
+                              textAlign: "left",
+                              background: /could not|only |empty|too large|error|fail|timed out|denied|not supported/i.test(message) ? "#FEF2F2" : "#EFF6FF",
+                              color: /could not|only |empty|too large|error|fail|timed out|denied|not supported/i.test(message) ? "#B91C1C" : "#1D4ED8",
+                              border: /could not|only |empty|too large|error|fail|timed out|denied|not supported/i.test(message) ? "1px solid #FECACA" : "1px solid #BFDBFE",
+                            }}
+                          >
+                            {message}
+                          </div>
+                        )}
                       </div>
 
                       </div>
@@ -2170,6 +2374,25 @@ const mobileMenuItems: MobileMenuItem[] = [
                 {/* =================================================================
                     CARD STEP 4: SWIPE (REDESIGNED JOB CARD)
                     ================================================================= */}
+                {showSwipeStep && jobs.length === 0 && otherJobs.length === 0 && (
+                  <div style={{ ...styles.emptyState, animation: "cardPopUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both" }}>
+                    <h4 style={{ color: "#0F172A", fontSize: 18, fontWeight: 800, margin: "0 0 8px" }}>No matching jobs right now</h4>
+                    <p style={{ color: "#64748B", fontSize: 13.5, lineHeight: 1.5, margin: "0 0 20px" }}>
+                      We couldn&apos;t find fresh roles matching this CV in your area yet. Try uploading an updated resume or entering a nearby metro city.
+                    </p>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                      <button onClick={() => setCardStep("upload")} style={{ background: "#0F172A", color: "#FFFFFF", border: "none", padding: "13px 20px", borderRadius: 999, fontSize: 14, fontWeight: 800, cursor: "pointer" }}>
+                        Upload Another CV
+                      </button>
+                      {salaryData && (
+                        <button onClick={() => setCardStep("salary")} style={{ background: "#F1F5F9", color: "#334155", border: "none", padding: "12px 20px", borderRadius: 999, fontSize: 13.5, fontWeight: 700, cursor: "pointer" }}>
+                          ← Back to Salary Report
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {showSwipeStep && (jobs.length > 0 || otherJobs.length > 0) && (
                   <div style={{ position: "relative" }}>
                     

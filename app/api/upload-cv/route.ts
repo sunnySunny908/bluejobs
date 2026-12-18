@@ -682,11 +682,18 @@ async function fetchFromArbeitnow(searchTerms: string[]): Promise<NormalizedJob[
 // ==================== MAIN POST HANDLER ====================
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { text, hash, sessionId, location, latitude, longitude } = body || {};
+    const body = await req.json().catch(() => null);
+    const { text: rawText, hash, sessionId, location, latitude, longitude } = body || {};
+    const text = typeof rawText === 'string' ? rawText.replace(/\u0000/g, ' ').trim() : '';
 
-    if (!text || typeof text !== 'string' || !hash || typeof hash !== 'string') {
-      return NextResponse.json({ success: false, error: 'Missing required fields (text, hash)' }, { status: 400 });
+    if (text.length < 20 || !hash || typeof hash !== 'string') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Could not read readable text from this resume. Please upload a text-based PDF or DOCX (not a scanned image).',
+        },
+        { status: 400 }
+      );
     }
 
     const finalSessionId =
@@ -771,7 +778,7 @@ export async function POST(req: NextRequest) {
       const cached = await prisma.aiResult.findUnique({
         where: { text_hash_feature_name: { text_hash: hash, feature_name: cacheKey } },
       });
-      if (cached && Date.now() - cached.created_at.getTime() < CACHE_TTL_MS) {
+      if (cached?.created_at && Date.now() - new Date(cached.created_at).getTime() < CACHE_TTL_MS) {
         return NextResponse.json(cached.result_json);
       }
     } catch {
