@@ -30,7 +30,7 @@
     "next-auth": "^4.24.14",
     "openai": "^7.5.0",
     "pdf-lib": "^1.17.1",
-    "pdf2json": "^4.1.0",
+    "pdf2json": "^4.1.1",
     "pdfjs-dist": "^6.4.299",
     "prisma": "^5.22.0",
     "razorpay": "^2.9.8",

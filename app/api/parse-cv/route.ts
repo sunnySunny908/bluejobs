@@ -1,13 +1,13 @@
 // app/api/parse-cv/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import mammoth from 'mammoth';
-// @ts-ignore pdf2json types vary across releases
+// @ts-ignore pdf2json types omit constructor args
 import PDFParser from 'pdf2json';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILE_SIZE = 3.5 * 1024 * 1024;
 
 function normalizeResumeText(raw: string): string {
   return raw
@@ -17,6 +17,13 @@ function normalizeResumeText(raw: string): string {
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+function hasReadableResumeText(text: string): boolean {
+  const cleaned = text
+    .replace(/scanned\s+(?:with|by)\s+(?:camscanner|tapscanner|adobe\s+scan|kaagaz|vflat)/gi, '')
+    .replace(/[^a-zA-Z0-9]/g, '');
+  return cleaned.length >= 40;
 }
 
 function safeDecode(token: string): string {
@@ -29,80 +36,86 @@ function safeDecode(token: string): string {
 
 function extractPdfWithPdf2Json(buffer: Buffer): Promise<string> {
   return new Promise((resolve, reject) => {
-    const ParserCtor = (PDFParser as unknown as { default?: new () => any })?.default || (PDFParser as unknown as new () => any);
-    const pdfParser = new ParserCtor();
+    const ParserCtor =
+      (PDFParser as unknown as { default?: new (ctx: null, needRawText: number) => any })?.default ||
+      (PDFParser as unknown as new (ctx: null, needRawText: number) => any);
 
-    const timer = setTimeout(() => {
-      try {
-        pdfParser.removeAllListeners?.();
-      } catch {
-        // ignore
-      }
-      reject(new Error('Server PDF parsing timed out'));
-    }, 10000);
+    const pdfParser = new ParserCtor(null, 1);
+    let settled = false;
 
-    pdfParser.on('pdfParser_dataError', (errData: { parserError?: unknown }) => {
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       try {
         pdfParser.removeAllListeners?.();
+        pdfParser.destroy?.();
       } catch {
-        // ignore
+        // ignore cleanup error
       }
-      reject(new Error(String(errData?.parserError || 'Failed to parse PDF')));
+      fn();
+    };
+
+    const timer = setTimeout(() => {
+      finish(() => reject(new Error('PDF parsing timed out.')));
+    }, 12000);
+
+    pdfParser.on('pdfParser_dataError', (errData: { parserError?: unknown }) => {
+      finish(() => reject(new Error(String(errData?.parserError || 'Failed to parse PDF.'))));
     });
 
     pdfParser.on('pdfParser_dataReady', (pdfData: any) => {
-      clearTimeout(timer);
-      try {
-        pdfParser.removeAllListeners?.();
-      } catch {
-        // ignore
-      }
+      finish(() => {
+        try {
+          const pages = Array.isArray(pdfData?.Pages) ? pdfData.Pages : [];
+          let fullText = '';
 
-      try {
-        const pages = Array.isArray(pdfData?.Pages) ? pdfData.Pages : [];
-        let fullText = '';
+          for (const page of pages) {
+            const texts = Array.isArray(page?.Texts) ? page.Texts : [];
+            const sorted = [...texts].sort((a: any, b: any) => {
+              const yDiff = (a?.y ?? 0) - (b?.y ?? 0);
+              if (Math.abs(yDiff) > 0.35) return yDiff;
+              return (a?.x ?? 0) - (b?.x ?? 0);
+            });
 
-        for (const page of pages) {
-          const texts = Array.isArray(page?.Texts) ? page.Texts : [];
-          const sorted = [...texts].sort((a: any, b: any) => {
-            const yDiff = (a?.y ?? 0) - (b?.y ?? 0);
-            if (Math.abs(yDiff) > 0.35) return yDiff;
-            return (a?.x ?? 0) - (b?.x ?? 0);
-          });
-
-          let lastY: number | null = null;
-          let pageText = '';
-          for (const item of sorted) {
-            const y = typeof item?.y === 'number' ? item.y : null;
-            if (lastY !== null && y !== null && Math.abs(y - lastY) > 0.35) {
-              pageText += '\n';
+            let lastY: number | null = null;
+            let pageText = '';
+            for (const item of sorted) {
+              const y = typeof item?.y === 'number' ? item.y : null;
+              if (lastY !== null && y !== null && Math.abs(y - lastY) > 0.35) {
+                pageText += '\n';
+              }
+              const runs = Array.isArray(item?.R) ? item.R : [];
+              const chunk = runs.map((r: any) => safeDecode(String(r?.T || ''))).join('');
+              if (chunk) pageText += chunk + ' ';
+              if (y !== null) lastY = y;
             }
-            const runs = Array.isArray(item?.R) ? item.R : [];
-            const chunk = runs.map((r: any) => safeDecode(String(r?.T || ''))).join('');
-            if (chunk) pageText += chunk + ' ';
-            if (y !== null) lastY = y;
+            fullText += pageText + '\n\n';
           }
-          fullText += pageText + '\n\n';
-        }
 
-        const cleaned = normalizeResumeText(fullText);
-        if (cleaned.length >= 20) {
-          resolve(cleaned);
-          return;
-        }
+          const structured = normalizeResumeText(fullText);
+          if (hasReadableResumeText(structured)) {
+            resolve(structured);
+            return;
+          }
 
-        const rawFallback =
-          typeof pdfParser.getRawTextContent === 'function'
-            ? normalizeResumeText(String(pdfParser.getRawTextContent() || ''))
-            : '';
-        resolve(rawFallback);
-      } catch (err) {
-        reject(err);
-      }
+          const rawFallback =
+            typeof pdfParser.getRawTextContent === 'function'
+              ? normalizeResumeText(String(pdfParser.getRawTextContent() || ''))
+              : '';
+
+          resolve(rawFallback.length >= structured.length ? rawFallback : structured);
+        } catch (err) {
+          reject(err);
+        }
+      });
     });
 
-    pdfParser.parseBuffer(buffer);
+    try {
+      pdfParser.parseBuffer(buffer);
+    } catch (err) {
+      finish(() => reject(err));
+    }
   });
 }
 
@@ -119,21 +132,55 @@ export async function POST(req: NextRequest) {
     }
     if (file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
-        { success: false, error: 'File exceeds the 5MB limit.' },
+        { success: false, error: 'File exceeds the 3.5MB limit. Please upload a smaller PDF or DOCX.' },
         { status: 400 }
       );
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
+    const rawAb = await file.arrayBuffer();
+    let buffer: Buffer = Buffer.from(rawAb);
+    if (buffer.byteOffset !== 0 || buffer.byteLength !== buffer.buffer.byteLength) {
+      const copy = new Uint8Array(buffer.byteLength);
+      copy.set(buffer);
+      buffer = Buffer.from(copy.buffer, 0, copy.byteLength);
+    }
+
     const fileName = (file.name || '').toLowerCase();
     const mime = (file.type || '').toLowerCase();
 
+    const isLegacyDoc =
+      (buffer.length >= 4 &&
+        buffer[0] === 0xd0 &&
+        buffer[1] === 0xcf &&
+        buffer[2] === 0x11 &&
+        buffer[3] === 0xe0) ||
+      (fileName.endsWith('.doc') && !fileName.endsWith('.docx'));
+
+    if (isLegacyDoc) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Old .doc format is not supported. Please save your resume as PDF or .docx and try again.',
+        },
+        { status: 400 }
+      );
+    }
+
     const isPdf =
-      (buffer.length >= 4 && buffer[0] === 0x25 && buffer[1] === 0x50 && buffer[2] === 0x44 && buffer[3] === 0x46) ||
+      (buffer.length >= 4 &&
+        buffer[0] === 0x25 &&
+        buffer[1] === 0x50 &&
+        buffer[2] === 0x44 &&
+        buffer[3] === 0x46) ||
       fileName.endsWith('.pdf') ||
       mime.includes('pdf');
+
     const isDocx =
-      (buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b && buffer[2] === 0x03 && buffer[3] === 0x04) ||
+      (buffer.length >= 4 &&
+        buffer[0] === 0x50 &&
+        buffer[1] === 0x4b &&
+        buffer[2] === 0x03 &&
+        buffer[3] === 0x04) ||
       fileName.endsWith('.docx') ||
       mime.includes('wordprocessingml');
 
@@ -150,11 +197,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (text.length < 50) {
+    if (!hasReadableResumeText(text)) {
       return NextResponse.json(
         {
           success: false,
-          error: 'This file looks like a scanned image or contains no selectable text. Please upload a text-based PDF or DOCX.',
+          error: 'This PDF looks like a photo or scanned image (no selectable text). Please upload a text-based PDF or DOCX.',
         },
         { status: 400 }
       );
@@ -164,8 +211,11 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     console.error('Server CV parse error:', err);
     return NextResponse.json(
-      { success: false, error: 'Could not read this resume file. Please save it as a standard PDF or DOCX and try again.' },
-      { status: 500 }
+      {
+        success: false,
+        error: 'Could not read this resume file. Please re-save it as a standard PDF or DOCX and try again.',
+      },
+      { status: 400 }
     );
   }
 }
